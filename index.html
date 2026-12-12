@@ -40,8 +40,8 @@
 
                 <section id="localPanel" class="surface hidden" aria-label="Игра на одном устройстве" data-i18n-label="localRegion">
                     <form id="setup">
-                        <h2 class="form-title" data-i18n="newGame">Новая игра</h2>
-                        <div class="form-grid">
+                        <h2 class="form-title" data-i18n="localMode">Локально</h2>
+                        <div class="local-settings">
                             <div class="field">
                                 <label for="localCategory" data-i18n="roundTheme">Тема раунда</label>
                                 <div id="localCategoryPicker"></div>
@@ -55,15 +55,24 @@
                             <legend><span class="legend-label" data-i18n="names">Имена</span> <span data-i18n="optional">· необязательно</span></legend>
                             <div id="nameInputs" class="name-inputs-container"></div>
                         </fieldset>
-                        <button id="startGame" class="primary" type="submit" data-i18n="deal">Раздать карточки</button>
+                        <div class="local-actions">
+                            <button id="startGame" class="primary" type="submit" data-i18n="deal">Раздать карточки</button>
+                        </div>
                     </form>
 
                     <section id="gameBoard" class="hidden" aria-labelledby="localRoundHeading">
-                        <h2 id="localRoundHeading" tabindex="-1" data-i18n="playerCards">Карточки игроков</h2>
-                        <p id="localRoundTheme" class="hint"></p>
-                        <p class="round-tip" data-i18n="localTip">Открой свою карточку, затем передай устройство.</p>
-                        <div id="cardsContainer" class="card-grid"></div>
-                        <button id="resetGame" class="secondary" type="button" data-i18n="newGame">Новая игра</button>
+                        <header class="local-round-header">
+                            <div>
+                                <h2 id="localRoundHeading" tabindex="-1"></h2>
+                                <p id="localRoundTheme" class="hint"></p>
+                            </div>
+                            <span id="localProgress" class="local-progress"></span>
+                        </header>
+                        <div id="cardsContainer" class="local-round-content"></div>
+                        <div class="local-actions">
+                            <button id="resetGame" class="secondary hidden" type="button" data-i18n="localSettings">Настройки</button>
+                            <button id="localAction" class="primary" type="button"></button>
+                        </div>
                     </section>
                 </section>
 

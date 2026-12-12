@@ -160,6 +160,7 @@
 
     function selectScreen(next) {
         if (state) return;
+        if (screen === 'local' && next !== 'local') hideLocalPrivateView();
         screen = next;
         document.body.dataset.screen = next;
         document.querySelector('.mode-switch').classList.toggle('hidden', next !== 'home');
@@ -250,23 +251,6 @@
 
     function avatarName(emoji) {
         return avatarNames[avatars.indexOf(emoji)]?.[interfaceLanguage === 'en' ? 1 : 0] ?? t('avatar');
-    }
-
-    function setAvatarArt(element, emoji) {
-        const index = avatars.indexOf(emoji);
-        const tile = Math.max(index, 0);
-        element.dataset.avatarIndex = String(tile);
-        element.style.setProperty('--avatar-x', `${(tile % 5) * 25}%`);
-        element.style.setProperty('--avatar-y', `${Math.floor(tile / 5) * 100 / 3}%`);
-        element.textContent = emoji;
-    }
-
-    function playerAvatar(emoji) {
-        const avatar = document.createElement('span');
-        avatar.className = 'player-avatar';
-        avatar.setAttribute('aria-hidden', 'true');
-        setAvatarArt(avatar, avatars.includes(emoji) ? emoji : avatars[0]);
-        return avatar;
     }
 
     function loadPreference(key) {
