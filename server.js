@@ -10,7 +10,8 @@ function createGameServer({ disconnectGrace = 60000 } = {}) {
     const rooms = new Map();
     const avatarWatchers = new Map();
     const files = { '/': ['index.html', 'text/html'], '/index.html': ['index.html', 'text/html'],
-        '/style.css': ['style.css', 'text/css'], '/party-background.jpg': ['party-background.jpg', 'image/jpeg'], '/party-avatars.png': ['party-avatars.png', 'image/png'], '/script.js': ['script.js', 'text/javascript'],
+        '/style.css': ['style.css', 'text/css'], '/home-cat-background.jpg': ['home-cat-background.jpg', 'image/jpeg'],
+        '/party-background.jpg': ['party-background.jpg', 'image/jpeg'], '/party-avatars.png': ['party-avatars.png', 'image/png'], '/script.js': ['script.js', 'text/javascript'],
         '/i18n.js': ['i18n.js', 'text/javascript'], '/online.js': ['online.js', 'text/javascript'], '/data.js': ['data.js', 'text/javascript'] };
     const server = http.createServer((req, res) => {
         const pathname = new URL(req.url, 'http://localhost').pathname;
