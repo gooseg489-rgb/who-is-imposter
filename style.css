@@ -503,19 +503,6 @@ body[data-screen="home"] .masthead > p::after {
         gap: .48em;
         border-color: var(--violet);
     }
-    body[data-screen="home"] .rules-toggle::before {
-        content: "";
-        width: 1.65em;
-        height: .92em;
-        border: .1em solid currentColor;
-        border-radius: 42% 42% 32% 32%;
-        background:
-            linear-gradient(currentColor, currentColor) 29% center / .4em .085em no-repeat,
-            linear-gradient(currentColor, currentColor) 34% center / .085em .4em no-repeat,
-            radial-gradient(circle, currentColor 45%, transparent 50%) 72% 63% / .23em .23em no-repeat,
-            radial-gradient(circle, currentColor 45%, transparent 50%) 86% 35% / .23em .23em no-repeat;
-        rotate: -8deg;
-    }
     body[data-screen="home"] .theme-toggle::before {
         content: "";
         width: .95em;
