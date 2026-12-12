@@ -4,7 +4,8 @@
 
 | Дата и время | Статус | ID деплоя | Описание |
 | --- | --- | --- | --- |
-| 2026-12-12 14:24:04 | SUCCESS | `346caf2b-caa2-4419-9df2-120b12bfa0d6` | Lobby, voting, round results and next round |
+| 2026-12-12 14:36:39 | SUCCESS | `edf4dc86-7f5d-4eed-9fa0-f3b1288e921c` | Illustrated cat main menu (fc0169c) |
+| 2026-12-12 14:24:04 | REMOVING | `346caf2b-caa2-4419-9df2-120b12bfa0d6` | Lobby, voting, round results and next round |
 | 2026-12-11 23:04:11 | REMOVED | `6380f836-8cdb-47cc-a65d-c3a4b3a0c3bf` | Lobby latency and layout |
 | 2026-12-11 14:32:20 | REMOVED | `eb1df987-3131-4b7c-b337-4169a04ec488` | — |
 | 2026-12-11 14:28:26 | REMOVED | `f8390f0a-e713-4b67-88c9-fe2c385ac88e` | — |
