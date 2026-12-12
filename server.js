@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { randomBytes, randomInt, randomUUID } = require('node:crypto');
 const { WebSocketServer, WebSocket } = require('ws');
-const { categories, cardText, avatars } = require('./data');
+const { categories, cardText, avatars, shuffleRoundOrder } = require('./data');
 
 function createGameServer({ disconnectGrace = 60000 } = {}) {
     const rooms = new Map();
@@ -56,6 +56,7 @@ function createGameServer({ disconnectGrace = 60000 } = {}) {
             type: 'state', code: room.code, hostId: room.hostId,
             phase: room.phase, round: room.round, category: room.category, roundCategory: room.roundCategory, language,
             notice: room.notice, selfId: recipient.id,
+            playerOrder: room.phase === 'lobby' ? null : room.playerOrder,
             players: room.players.map(p => ({
                 id: p.id, name: p.name, avatar: p.avatar, online: !!p.ws,
                 latencyMs: p.ws?.latencyMs ?? null, suspectIds: p.suspectIds, voteId: p.voteId
@@ -233,6 +234,7 @@ function createGameServer({ disconnectGrace = 60000 } = {}) {
                         if (room.phase === 'playing') throw Error('Раунд уже начат.');
                         if (room.players.length < 3 || room.players.some(p => !p.ws)) throw Error('Нужны от 3 до 8 подключённых игроков.');
                         room.roundCategory = room.category;
+                        room.playerOrder = shuffleRoundOrder(room.players.map(player => player.id), room.playerOrder, randomInt);
                         const pool = categories.find(c => c.id === room.roundCategory).cards;
                         const word = pool[randomInt(pool.length)], imposter = randomInt(room.players.length);
                         room.players.forEach((p, i) => {

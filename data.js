@@ -1174,6 +1174,67 @@ const adultTopics = [
   ["Сексуальное здоровье", "Sexual health"],
 ];
 
+const awkwardSituations = [
+  ["Пердануть в лифте", "Fart in a lift"],
+  ["Забыть имя девушки на свидании", "Forget your date’s name"],
+  ["Обосраться на первом свидании", "Shit your pants on a first date"],
+  ["Пукнуть и свалить на собаку", "Fart and blame the dog"],
+  ["Забить унитаз в гостях", "Clog the toilet at someone else’s house"],
+  ["Попросить вантуз у родителей девушки", "Ask your girlfriend’s parents for a plunger"],
+  ["Сесть на чужое говно в парке", "Sit on someone else’s poop in the park"],
+  ["Вляпаться в какашку в новых кроссовках", "Step in poop in brand-new sneakers"],
+  ["Наступить в говно и разнести его по офису", "Track dog shit all over the office"],
+  ["Пукнуть на йоге в полной тишине", "Fart in a dead-silent yoga class"],
+  ["Решить, что это просто пук", "Think it was just a fart"],
+  ["Забыть смыть в туалете у начальника", "Forget to flush at your boss’s house"],
+  ["Уронить телефон в не смытый унитаз", "Drop your phone into an unflushed toilet"],
+  ["Обнаружить, что в кабинке нет бумаги", "Realize there’s no toilet paper in the stall"],
+  ["Просить бумагу через перегородку", "Ask for toilet paper over the divider"],
+  ["Оставить след от туалетной бумаги по всему клубу", "Drag toilet paper across a nightclub"],
+  ["Выбежать из туалета с бумагой на ботинке", "Run out of the bathroom with paper stuck to your shoe"],
+  ["Найти какашку в детском бассейне", "Find a turd in the kiddie pool"],
+  ["Поймать чужой взгляд через щель в туалете", "Make eye contact through the toilet stall gap"],
+  ["Принести собачье говно домой вместо камешка", "Bring home dog poop thinking it’s a pebble"],
+  ["Отправить голосовуху из туалета в рабочий чат", "Send a voice note from the toilet to the work chat"],
+  ["Забыть выключить микрофон перед смывом", "Forget to mute before flushing"],
+  ["Поздороваться с незнакомцем, который махал не тебе", "Wave back at someone who was waving past you"],
+  ["Сказать официанту «и вам» в ответ на «приятного аппетита»", "Tell the waiter ‘you too’ after ‘enjoy your meal’"],
+  ["Назвать учительницу мамой", "Call your teacher ‘Mom’"],
+  ["Обнять не того человека со спины", "Hug the wrong person from behind"],
+  ["Зайти в туалет с незакрытой дверью", "Walk in on someone using an unlocked bathroom"],
+  ["Чихнуть и выплюнуть еду на собеседника", "Sneeze food onto the person you’re talking to"],
+  ["Принять свадебный торт за бесплатную дегустацию", "Mistake a wedding cake for a free sample"],
+  ["Услышать своё имя и ответить на чужой вопрос", "Hear your name and answer someone else’s question"],
+  ["Лайкнуть фото восьмилетней давности", "Like a photo from eight years ago"],
+  ["Отправить мем про начальника самому начальнику", "Send a meme about your boss to your boss"],
+  ["Позвонить бывшей из кармана", "Pocket-dial your ex"],
+  ["Пройти полулицы с открытой ширинкой", "Walk half a block with your fly open"],
+  ["Споткнуться и сделать вид, что танцуешь", "Trip and pretend you were dancing"],
+  ["Извиниться перед манекеном", "Apologize to a mannequin"],
+  ["Толкать дверь с надписью «на себя»", "Push a door that says ‘pull’"],
+  ["Забыть, зачем вышел на сцену", "Forget why you walked onto the stage"],
+  ["Рассмеяться в самый неподходящий момент", "Laugh at the worst possible moment"],
+  ["Подпевать в наушниках в пустом на вид автобусе", "Sing along in headphones on a bus you thought was empty"],
+  ["Перепутать соль с сахаром и угостить всех", "Mix up salt and sugar and serve it to everyone"],
+  ["Поднять стакан за тост, которого не было", "Raise your glass for a toast that never happened"],
+  ["Сесть в чужое такси", "Get into someone else’s taxi"],
+  ["Сесть мимо стула на собеседовании", "Miss the chair in a job interview"],
+  ["Порвать штаны, приседая за ключами", "Rip your pants while picking up your keys"],
+  ["Поднять руку в школе и забыть вопрос", "Raise your hand in class and forget your question"],
+  ["Попросить автограф у двойника знаменитости", "Ask a celebrity lookalike for an autograph"],
+  ["Ответить «люблю тебя» курьеру по привычке", "Say ‘love you’ to the delivery driver out of habit"],
+  ["Опоздать на созвон и зайти с фильтром кота", "Join a late work call with a cat filter on"],
+  ["Отправить скрин переписки её участнику", "Send a chat screenshot to the person in the chat"],
+  ["Забыть выключить камеру и уйти в трусах", "Leave the camera on and walk away in your underwear"],
+  ["Пукнуть в тихом вагоне на остановке", "Fart in a quiet train carriage at a stop"],
+  ["Попроситься в туалет у бывшей", "Ask your ex if you can use their toilet"],
+  ["Принять звук собственного живота за звонок", "Mistake your own stomach rumbling for a ringtone"],
+  ["Вынести мусор в тапках и захлопнуть дверь", "Take out the trash in slippers and lock yourself out"],
+  ["Попытаться смыть туалет движением руки у обычной кнопки", "Wave at a manual toilet flush"],
+  ["Забыть трусы в стиральной машине у друзей", "Leave your underwear in a friend’s washing machine"],
+  ["Назвать нового парня именем бывшего", "Call your new boyfriend by your ex’s name"],
+];
+
 const categories = [
   { id: 'dota-heroes', name: 'Герои Dota 2', englishName: 'Dota 2 Heroes', cards: dotaHeroes },
   { id: 'games', name: 'Видеоигры', englishName: 'Video Games', cards: videoGames },
@@ -1181,10 +1242,22 @@ const categories = [
   { id: 'actors', name: 'Актёры кино', englishName: 'Film Actors', cards: filmActors },
   { id: 'dota-all', name: 'Мир Dota 2', englishName: 'Dota 2 Universe', cards: dotaUniverse },
   { id: 'adult', name: 'Интимные темы (18+)', englishName: 'Intimacy (18+)', cards: adultTopics },
+  { id: 'awkward', name: 'Неловкие ситуации', englishName: 'Awkward Situations', cards: awkwardSituations },
 ];
 
 function cardText(card, language) {
   return typeof card === 'string' ? card : card[language === 'en' ? 1 : 0];
+}
+
+function shuffleRoundOrder(ids, previous = ids, randomIndex = limit => Math.floor(Math.random() * limit)) {
+  const order = [...ids];
+  do {
+    for (let i = order.length - 1; i > 0; i--) {
+      const j = randomIndex(i + 1);
+      [order[i], order[j]] = [order[j], order[i]];
+    }
+  } while (order.length > 1 && order.length === previous.length && order.every((id, i) => id === previous[i]));
+  return order;
 }
 
 const avatars = [
@@ -1192,4 +1265,4 @@ const avatars = [
   '🦆', '🐙', '🦔', '🦈', '🦭', '🤡', '👻', '💀', '🗿', '🐲'
 ];
 
-if (typeof module !== 'undefined') module.exports = { categories, cardText, avatars };
+if (typeof module !== 'undefined') module.exports = { categories, cardText, avatars, shuffleRoundOrder };

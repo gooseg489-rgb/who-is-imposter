@@ -55,6 +55,9 @@ test('public suspicions and locked votes reveal private cards after everyone vot
     await host.wait(m => m.type === 'state' && m.category === 'games');
     host.send('start');
     const states = await Promise.all(clients.map(c => c.wait(m => m.phase === 'playing')));
+    assert.notDeepEqual(states[0].playerOrder, states[0].players.map(player => player.id));
+    assert.deepEqual([...states[0].playerOrder].sort(), states[0].players.map(player => player.id).sort());
+    assert.ok(states.every(state => state.playerOrder.join() === states[0].playerOrder.join()));
     assert.equal(states.filter(s => s.ownCard.role === 'imposter').length, 1);
     const civilians = states.filter(s => s.ownCard.role === 'civilian');
     assert.equal(civilians[0].ownCard.word, civilians[1].ownCard.word);
@@ -214,6 +217,9 @@ test('each theme uses a single catalog of distinct cards with both translations'
     }
     const heroes = categories.find(c => c.id === 'dota-heroes').cards;
     assert.ok(heroes.includes('Pudge') && heroes.every(card => typeof card === 'string'));
+    const awkward = categories.find(c => c.id === 'awkward');
+    assert.equal(awkward.cards.length, 58);
+    assert.ok(awkward.cards.some(card => cardText(card, 'ru') === 'Пердануть в лифте'));
 });
 
 test('the winner is the players for a unique top-voted impostor, and the impostor for a tie or a wrong target', async t => {
@@ -321,6 +327,7 @@ test('abstaining is rejected and voting does not lock suspicions', async t => {
     const next = await host.wait(message => message.phase === 'playing' && message.round === playing.round + 1);
     assert.equal(next.results, null);
     assert.equal(next.winner, null);
+    assert.notDeepEqual(next.playerOrder, playing.playerOrder);
     assert.ok(next.players.every(player => player.voteId === null && player.suspectIds.length === 0));
 });
 

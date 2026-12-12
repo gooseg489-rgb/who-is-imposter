@@ -225,18 +225,17 @@ localSettings.addEventListener('click', () => {
 function startLocalRound() {
     const theme = categories.find(category => category.id === localCategory.value);
     const participants = localRoster.slice(0, Number(playerCountInput.value));
+    const order = shuffleRoundOrder(participants.map(player => player.number), localRound?.players.map(player => player.number));
     const imposter = Math.floor(Math.random() * participants.length);
     const previous = localRound?.card;
     const words = theme.cards.length > 1 ? theme.cards.filter(card => card !== previous) : theme.cards;
     localRound = {
         theme,
         card: words[Math.floor(Math.random() * words.length)],
-        players: participants.map((player, index) => ({
-            ...player,
-            name: player.name.trim(),
-            imposter: index === imposter,
-            vote: null
-        })),
+        players: order.map((number, index) => {
+            const player = localRoster[number - 1];
+            return { ...player, name: player.name.trim(), imposter: index === imposter, vote: null };
+        }),
         number: (localRound?.number ?? 0) + 1,
         turn: 0,
         phase: 'deal',
@@ -438,13 +437,6 @@ document.addEventListener('imposter-language-change', () => {
     updateNameInputs();
     if (localRound) renderLocalRound();
 });
-
-function shuffle(array) {
-    for (let i = array.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [array[i], array[j]] = [array[j], array[i]];
-    }
-}
 
 const themeToggle = document.getElementById('themeToggle');
 function showAppearance(light) {

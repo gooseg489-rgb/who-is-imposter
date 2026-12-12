@@ -543,7 +543,9 @@
         const rowId = list.contains(focus) ? focus.closest('li')?.dataset.playerId : null;
         const focusedAction = focus.dataset.action;
         const self = state.players.find(player => player.id === state.selfId);
-        list.replaceChildren(...state.players.map(player => {
+        const playersById = new Map(state.players.map(player => [player.id, player]));
+        const displayPlayers = state.playerOrder?.map(id => playersById.get(id)).filter(Boolean) ?? state.players;
+        list.replaceChildren(...displayPlayers.map(player => {
             const li = document.createElement('li');
             li.dataset.playerId = player.id;
             li.tabIndex = -1;
