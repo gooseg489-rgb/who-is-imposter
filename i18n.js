@@ -1,0 +1,169 @@
+const messages = {
+    title: ['Кто импостер?', 'Who’s the Impostor?'],
+    titleFirst: ['Кто', 'Who’s the'],
+    titleSecond: ['импостер', 'impostor'],
+    darkTheme: ['Тёмная тема', 'Dark mode'],
+    tagline: ['У всех одно слово. Почти.', 'Everyone gets the same word. Almost.'],
+    gameMode: ['Режим игры', 'Game mode'],
+    back: ['Назад', 'Back'],
+    castVote: ['Проголосовать', 'Cast vote'],
+    myWord: ['Моё слово', 'My word'],
+    selectPlayer: ['Выбрать: {name}', 'Select {name}'],
+    voteHeading: ['Кто импостер?', 'Who’s the Impostor?'],
+    localMode: ['Локально', 'Local play'],
+    localRegion: ['Игра на одном устройстве', 'Play on one device'],
+    onlineRegion: ['Игра по сети', 'Play online'],
+    newGame: ['Новая игра', 'New game'],
+    nextRoundTheme: ['Тема следующего раунда', 'Next round theme'],
+    currentTheme: ['Текущая тема: {theme}', 'Current theme: {theme}'],
+    roundTheme: ['Тема раунда', 'Round theme'],
+    language: ['Язык', 'Language'],
+    players: ['Игроки', 'Players'],
+    names: ['Имена', 'Names'],
+    optional: ['· необязательно', '· optional'],
+    deal: ['Раздать карточки', 'Deal the cards'],
+    playerCards: ['Карточки игроков', 'Player cards'],
+    localTip: ['Открой свою карточку, затем передай устройство.', 'Check your card, then pass the device.'],
+    createRoom: ['Создать комнату', 'Create room'],
+    joinRoom: ['Присоединиться', 'Join room'],
+    shareTip: ['Пригласи друзей по ссылке.', 'Invite friends with a link.'],
+    yourName: ['Твоё имя', 'Your name'],
+    namePlaceholder: ['Как тебя зовут?', 'What should we call you?'],
+    inviteHint: ['Код уже заполнен. Введи имя, чтобы войти.', 'The room code is filled in. Enter your name to join.'],
+    roomCode: ['Код комнаты', 'Room code'],
+    codePlaceholder: ['Например, A12BCD', 'For example, A12BCD'],
+    enterRoom: ['Войти в комнату', 'Join the room'],
+    room: ['Комната', 'Room'],
+    copyInvite: ['Скопировать ссылку', 'Copy invite link'],
+    copied: ['Ссылка скопирована', 'Invite link copied'],
+    inviteLink: ['Приглашение: {url}', 'Invite link: {url}'],
+    suspect: ['Подозреваю', 'Suspect'],
+    suspicionMarks: ['Подозрения', 'Suspicions'],
+    voteMarks: ['Голоса', 'Votes'],
+    vote: ['Голосую', 'Vote'],
+    voted: ['Голос отдан', 'Voted'],
+    suspectFor: ['Подозрение: {name}', 'Suspect: {name}'],
+    suspectedBy: ['Подозревает: {name}', 'Suspected by {name}'],
+    votedBy: ['Проголосовал: {name}', 'Voted for by {name}'],
+    voteFor: ['Голос: {name}', 'Vote: {name}'],
+    voteProgress: ['Ход голосования', 'Voting progress'],
+    resultsHeading: ['Итоги раунда', 'Round results'],
+    voteCount: ['Голоса: {count}', 'Votes: {count}'],
+    close: ['Закрыть', 'Close'],
+    hideCard: ['Спрятать карточку', 'Hide my card'],
+    startRound: ['Начать игру', 'Start game'],
+    nextRound: ['Следующий раунд', 'Next round'],
+    backToLobby: ['Вернуть всех в лобби', 'Return everyone to lobby'],
+    leaveRoom: ['Выйти из комнаты', 'Leave room'],
+    rules: ['Как играть?', 'How to play?'],
+    ruleOne: ['Посмотри карточку. Импостер не знает слово.', 'Check your card. The impostor doesn’t know the word.'],
+    ruleTwo: ['Дай подсказку, не называя слово.', 'Give a clue without saying the word.'],
+    ruleThree: ['По сети отмечай подозреваемых. Голос можно отдать один раз.', 'Online, mark anyone you suspect. You can only vote once.'],
+    ruleWin: ['Если импостер один набрал больше всех голосов, побеждают игроки. При ничьей или неверном выборе побеждает импостер.', 'The players win if the impostor alone gets the most votes. A tie or a wrong guess means the impostor wins.'],
+    playersWin: ['Мирные победили', 'The civilians win'],
+    impostorWins: ['Импостер победил', 'The impostor wins'],
+    chooseAvatar: ['Все аватары', 'All avatars'],
+    avatar: ['Аватар', 'Avatar'],
+    avatarTaken: ['Занят', 'Taken'],
+    avatarTakenError: ['Этот аватар уже занят. Выбери другой или случайный.', 'This avatar is taken. Pick another or choose random.'],
+    randomAvatar: ['Случайный свободный аватар', 'Random available avatar'],
+    playerNumber: ['Игрок {number}', 'Player {number}'],
+    playerCard: ['Карточка игрока {name}', '{name}’s card'],
+    roundThemeSummary: ['Тема: {theme}', 'Theme: {theme}'],
+    imposter: ['Импостер', 'Impostor'],
+    youAreImposter: ['Ты — импостер', 'You’re the impostor'],
+    showCard: ['Показать свою карточку', 'Show my card'],
+    playerCountError: ['Количество игроков должно быть от 3 до 8.', 'Choose between 3 and 8 players.'],
+    connecting: ['Подключение…', 'Connecting…'],
+    connected: ['Соединение установлено', 'Connected'],
+    disconnected: ['Связь потеряна. Переподключаемся…', 'Connection lost. Reconnecting…'],
+    serverUnavailable: ['Сервер недоступен. Повторяем подключение…', 'Server unavailable. Retrying…'],
+    connectionRequired: ['Нет соединения с сервером. Дождитесь подключения.', 'Wait for the server connection before trying again.'],
+    serverRequired: ['Для сетевой игры откройте сайт сервера.', 'Open the hosted game to play online.'],
+    sessionExpired: ['Комната больше недоступна. Создай новую или войди по коду.', 'This room is no longer available. Create a new one or join with a code.'],
+    invalidCode: ['Код комнаты состоит из шести символов: цифр и букв A–F.', 'Room codes have six characters: digits and letters A–F.'],
+    self: ['ты', 'you'],
+    host: ['хост', 'host'],
+    reconnecting: ['переподключается', 'reconnecting'],
+    playerPing: ['{ms} мс', '{ms} ms'],
+    playerPingPending: ['Измеряем пинг', 'Measuring ping'],
+    playerReconnecting: ['Переподключается', 'Reconnecting'],
+    lobbyStatus: ['{count}/8', '{count}/8'],
+    playingStatus: ['Голоса {ready}/{count}', 'Votes {ready}/{count}'],
+    revealedStatus: ['Раунд {round} завершён', 'Round {round} complete'],
+    unexpectedError: ['Не удалось выполнить действие. Попробуй ещё раз.', 'Something went wrong. Try again.']
+};
+
+const serverMessages = new Map([
+    ['Игрок вышел. Раунд отменён, хост может начать новый.', 'A player left. The round was cancelled and the host can start a new one.'],
+    ['Некорректное сообщение.', 'Invalid message.'],
+    ['Некорректный JSON.', 'Invalid message.'],
+    ['Вы уже в комнате.', 'You’re already in a room.'],
+    ['Эта сессия уже открыта в другой вкладке.', 'This session is already open in another tab.'],
+    ['Сначала выйдите из комнаты.', 'Leave your current room first.'],
+    ['Введите имя длиной от 1 до 24 символов.', 'Enter a name between 1 and 24 characters.'],
+    ['Сервер заполнен. Попробуйте позже.', 'The server is full. Try again later.'],
+    ['Комната не найдена.', 'Room not found.'],
+    ['Раунд уже идёт. Дождитесь лобби.', 'A round is already in progress. Wait for the lobby.'],
+    ['В комнате уже 8 игроков.', 'The room already has eight players.'],
+    ['Сначала войдите в комнату.', 'Join a room first.'],
+    ['Это действие доступно только хосту.', 'Only the host can do that.'],
+    ['Неизвестная тема.', 'Unknown theme.'],
+    ['Неизвестный язык слов.', 'Unknown language.'],
+    ['Раунд уже начат.', 'The round has already started.'],
+    ['Нужны от 3 до 8 подключённых игроков.', 'You need 3 to 8 connected players.'],
+    ['Этот раунд уже завершён.', 'This round has already ended.'],
+    ['Неизвестное действие.', 'Unknown action.'],
+    ['Выбери другого игрока.', 'Choose another player.'],
+    ['Голос уже зафиксирован.', 'Your vote is already locked.'],
+    ['Этот аватар уже занят.', 'This avatar is taken. Pick another or choose random.']
+]);
+
+let preferredLanguage = 'ru';
+let interfaceLanguage = 'ru';
+try {
+    if (localStorage.getItem('imposter-language') === 'en') preferredLanguage = 'en';
+} catch {}
+
+function t(key, variables = {}) {
+    return messages[key][interfaceLanguage === 'en' ? 1 : 0]
+        .replace(/\{(\w+)\}/g, (_, name) => variables[name]);
+}
+
+function translateServerMessage(message) {
+    if (!message) return '';
+    if (!serverMessages.has(message)) return t('unexpectedError');
+    return interfaceLanguage === 'en' ? serverMessages.get(message) : message;
+}
+
+function setInterfaceLanguage(language) {
+    interfaceLanguage = language === 'en' ? 'en' : 'ru';
+    document.documentElement.lang = interfaceLanguage;
+    document.querySelectorAll('#siteLanguage button').forEach(button => {
+        button.setAttribute('aria-pressed', String(button.dataset.language === interfaceLanguage));
+    });
+    document.querySelectorAll('[data-i18n]').forEach(element => {
+        element.textContent = t(element.dataset.i18n);
+    });
+    document.querySelectorAll('[data-i18n-label]').forEach(element => {
+        element.setAttribute('aria-label', t(element.dataset.i18nLabel));
+    });
+    document.querySelectorAll('[data-i18n-placeholder]').forEach(element => {
+        element.setAttribute('placeholder', t(element.dataset.i18nPlaceholder));
+    });
+}
+
+function setPreferredLanguage(language) {
+    preferredLanguage = language;
+    try { localStorage.setItem('imposter-language', language); } catch {}
+    setInterfaceLanguage(language);
+    document.dispatchEvent(new Event('imposter-language-change'));
+}
+
+setInterfaceLanguage(preferredLanguage);
+document.getElementById('siteLanguage').addEventListener('click', event => {
+    const button = event.target.closest('button[data-language]');
+    if (button && button.dataset.language !== preferredLanguage) {
+        setPreferredLanguage(button.dataset.language);
+    }
+});

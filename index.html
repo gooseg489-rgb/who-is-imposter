@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f9e8ef">
+    <title data-i18n="title">Кто импостер?</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2711%27 fill=%27%23ffbd3d%27/%3E%3Ctext x=%2732%27 y=%2748%27 text-anchor=%27middle%27 font-family=%27sans-serif%27 font-weight=%27700%27 font-size=%2747%27 fill=%27%23382254%27%3E%3F%3C/text%3E%3C/svg%3E">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900;1000&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body data-screen="home">
+    <main class="shell">
+        <header class="masthead">
+            <div class="site-settings">
+                <div id="siteLanguage" class="site-language" role="group" aria-label="Язык" data-i18n-label="language">
+                    <button type="button" lang="ru" data-language="ru" aria-pressed="true">Русский</button>
+                    <button type="button" lang="en" data-language="en" aria-pressed="false">English</button>
+                </div>
+                <button id="showRules" class="secondary rules-toggle" type="button" data-i18n="rules" aria-haspopup="dialog">Как играть?</button>
+                <button id="themeToggle" class="theme-toggle" type="button" aria-pressed="true" data-i18n="darkTheme">Тёмная тема</button>
+            </div>
+            <h1 class="wordmark">
+                <span class="wordmark-first"><span class="title-word" data-i18n="titleFirst">Кто</span><i class="hat-sticker" aria-hidden="true"></i></span>
+                <br><span class="title-word" data-i18n="titleSecond">импостер</span><span class="title-mark">?</span>
+            </h1>
+            <p data-i18n="tagline">У всех одно слово. Почти.</p>
+        </header>
+
+        <div class="table-layout">
+            <div class="play-area">
+                <button id="backHome" class="back-button hidden" type="button" data-i18n-label="back" aria-label="Назад">←</button>
+                <nav class="mode-switch" aria-label="Режим игры" data-i18n-label="gameMode">
+                    <button id="localMode" type="button" aria-pressed="false"><span class="menu-icon menu-icon--home" aria-hidden="true"><i></i><b></b><em></em></span><span data-i18n="localMode">Локально</span></button>
+                    <button id="createMode" type="button" aria-pressed="false"><span class="menu-icon menu-icon--people" aria-hidden="true"><i></i><b></b><em></em></span><span data-i18n="createRoom">Создать комнату</span></button>
+                    <button id="joinMode" type="button" aria-pressed="false"><span class="menu-icon menu-icon--door" aria-hidden="true"><i></i><b></b><em></em></span><span data-i18n="joinRoom">Присоединиться</span></button>
+                </nav>
+
+                <section id="localPanel" class="surface hidden" aria-label="Игра на одном устройстве" data-i18n-label="localRegion">
+                    <form id="setup">
+                        <h2 class="form-title" data-i18n="newGame">Новая игра</h2>
+                        <div class="form-grid">
+                            <div class="field">
+                                <label for="localCategory" data-i18n="roundTheme">Тема раунда</label>
+                                <div id="localCategoryPicker"></div>
+                            </div>
+                            <div class="field">
+                                <label for="playerCount" data-i18n="players">Игроки</label>
+                                <div id="playerCountPicker"></div>
+                            </div>
+                        </div>
+                        <fieldset class="names">
+                            <legend><span class="legend-label" data-i18n="names">Имена</span> <span data-i18n="optional">· необязательно</span></legend>
+                            <div id="nameInputs" class="name-inputs-container"></div>
+                        </fieldset>
+                        <button id="startGame" class="primary" type="submit" data-i18n="deal">Раздать карточки</button>
+                    </form>
+
+                    <section id="gameBoard" class="hidden" aria-labelledby="localRoundHeading">
+                        <h2 id="localRoundHeading" tabindex="-1" data-i18n="playerCards">Карточки игроков</h2>
+                        <p id="localRoundTheme" class="hint"></p>
+                        <p class="round-tip" data-i18n="localTip">Открой свою карточку, затем передай устройство.</p>
+                        <div id="cardsContainer" class="card-grid"></div>
+                        <button id="resetGame" class="secondary" type="button" data-i18n="newGame">Новая игра</button>
+                    </section>
+                </section>
+
+                <aside id="ownCard" class="private-word" aria-live="polite"></aside>
+
+                <section id="onlinePanel" class="surface hidden" aria-label="Игра по сети" data-i18n-label="onlineRegion">
+                    <p id="connectionStatus" class="connection" role="status">Подключение…</p>
+                    <p id="onlineError" class="error" role="alert"></p>
+                    <form id="createEntry" class="entry-form room-entry hidden">
+                        <h2 class="form-title">
+                            <span class="menu-icon menu-icon--people" aria-hidden="true"><i></i><b></b><em></em></span>
+                            <span data-i18n="createRoom">Создать комнату</span>
+                        </h2>
+                        <div class="profile-fields">
+                            <div id="hostAvatarPicker" class="avatar-picker"></div>
+                            <div class="field">
+                                <label for="hostName" data-i18n="yourName">Твоё имя</label>
+                                <input id="hostName" name="nickname" maxlength="24" placeholder="Как тебя зовут?" data-i18n-placeholder="namePlaceholder" autocomplete="nickname" required>
+                            </div>
+                        </div>
+                        <button class="primary" type="submit" data-i18n="createRoom">Создать комнату</button>
+                    </form>
+
+                    <form id="joinEntry" class="entry-form room-entry hidden">
+                        <h2 class="form-title">
+                            <span class="menu-icon menu-icon--door" aria-hidden="true"><i></i><b></b><em></em></span>
+                            <span data-i18n="joinRoom">Присоединиться</span>
+                        </h2>
+                        <div class="profile-fields">
+                            <div id="guestAvatarPicker" class="avatar-picker"></div>
+                            <div class="entry-fields">
+                                <div class="field">
+                                    <label for="roomCode" data-i18n="roomCode">Код комнаты</label>
+                                    <input id="roomCode" name="roomCode" maxlength="6" placeholder="Например, A12BCD" data-i18n-placeholder="codePlaceholder" autocapitalize="characters" autocomplete="off" spellcheck="false" required>
+                                </div>
+                                <p id="inviteHint" class="hint hidden" data-i18n="inviteHint">Код уже заполнен. Введи имя, чтобы войти.</p>
+                                <div class="field">
+                                    <label for="guestName" data-i18n="yourName">Твоё имя</label>
+                                    <input id="guestName" name="nickname" maxlength="24" placeholder="Как тебя зовут?" data-i18n-placeholder="namePlaceholder" autocomplete="nickname" required>
+                                </div>
+                            </div>
+                        </div>
+                        <button class="primary" type="submit" data-i18n="enterRoom">Войти в комнату</button>
+                    </form>
+
+                    <section id="roomPanel" class="hidden" aria-labelledby="roomHeading">
+                        <header class="room-header">
+                            <h2 id="roomHeading" tabindex="-1"><span id="roomHeadingLabel" data-i18n="room">Комната</span> <span id="roomTitle"></span></h2>
+                            <span class="copy-control">
+                                <button id="copyInvite" class="copy-button" type="button" data-i18n-label="copyInvite" aria-label="Скопировать ссылку"><span class="copy-sticker" aria-hidden="true"></span></button>
+                                <span id="copyFeedback" class="copy-feedback" role="status"></span>
+                            </span>
+                            <span class="room-count">
+                                <span class="menu-icon menu-icon--people room-count-icon" aria-hidden="true"><i></i><b></b><em></em></span>
+                                <span id="roomCount"></span>
+                            </span>
+                        </header>
+                        <p id="roomNotice" class="notice" role="status"></p>
+                        <div class="room-prep"><div class="form-grid room-settings">
+                            <div class="field theme-field">
+                                <label for="onlineCategory">Тема раунда</label>
+                                <div id="onlineCategoryPicker"></div>
+                                <p id="activeTheme" class="hint hidden"></p>
+                            </div>
+                        </div>
+                        <button id="startRound" class="primary start-round" type="button" data-i18n="startRound">Начать игру</button>
+                        </div>
+                        <section class="player-board" aria-labelledby="playerBoardHeading">
+                        <div class="players-heading">
+                            <h3 id="playerBoardHeading" data-i18n="players">Игроки</h3>
+                            <p id="roundStatus" class="round-status" role="status"></p>
+                        </div>
+                        <div class="player-list-viewport">
+                            <ul id="roomPlayers" class="room-players" aria-label="Игроки" data-i18n-label="players"></ul>
+                            <div id="playerScrollbar" class="player-scrollbar" aria-hidden="true" hidden><span></span></div>
+                        </div>
+                        <div id="ballotActions" class="ballot-actions hidden">
+                            <button id="suspectSelected" class="secondary" type="button" aria-pressed="false"><span class="action-icon" aria-hidden="true">⚠︎</span><span data-i18n="suspect">Подозреваю</span></button>
+                            <button id="voteSelected" class="primary" type="button"><span class="action-icon action-vote" aria-hidden="true">⚒</span><span data-i18n="castVote">Проголосовать</span></button>
+                        </div>
+                        </section>
+                        <div class="room-actions">
+                            <button id="showResults" class="secondary hidden" type="button" data-i18n="resultsHeading">Итоги раунда</button>
+                            <button id="resetRound" class="secondary hidden" type="button" data-i18n="backToLobby">Вернуть всех в лобби</button>
+                            <button id="leaveRoom" class="quiet" type="button" data-i18n="leaveRoom">Выйти из комнаты</button>
+                            <button id="nextRound" class="primary hidden" type="button" data-i18n="nextRound">Следующий раунд</button>
+                        </div>
+                        <dialog id="resultsDialog" class="results-dialog" aria-labelledby="resultsHeading">
+                            <header class="results-header">
+                                <h2 id="resultsHeading" data-i18n="resultsHeading">Итоги раунда</h2>
+                                <form method="dialog">
+                                    <button class="close-dialog" type="submit" data-i18n-label="close" aria-label="Закрыть" autofocus>×</button>
+                                </form>
+                            </header>
+                            <p id="winner" class="winner-banner"></p>
+                            <ul id="results" class="results-list"></ul>
+                        </dialog>
+                        <dialog id="playerMarksDialog" class="results-dialog player-marks-dialog" aria-labelledby="playerMarksHeading">
+                            <header class="results-header">
+                                <h2 id="playerMarksHeading"></h2>
+                                <form method="dialog">
+                                    <button class="close-dialog" type="submit" data-i18n-label="close" aria-label="Закрыть" autofocus>×</button>
+                                </form>
+                            </header>
+                            <ul id="playerMarkNames" class="player-mark-names"></ul>
+                        </dialog>
+                    </section>
+                </section>
+            </div>
+
+        </div>
+    </main>
+    <dialog id="rulesDialog" class="results-dialog rules-dialog" aria-labelledby="rulesHeading">
+        <header class="results-header">
+            <h2 id="rulesHeading" data-i18n="rules">Как играть?</h2>
+            <form method="dialog">
+                <button class="close-dialog" type="submit" aria-label="Закрыть" data-i18n-label="close" autofocus>×</button>
+            </form>
+        </header>
+        <ol>
+            <li data-i18n="ruleOne">Посмотри карточку. Импостер не знает слово.</li>
+            <li data-i18n="ruleTwo">Дай подсказку, не называя слово.</li>
+            <li data-i18n="ruleThree">Отмечай подозреваемых. Голос можно отдать один раз.</li>
+            <li data-i18n="ruleWin">Игроки побеждают, если импостер один набрал больше всех голосов. Иначе побеждает импостер.</li>
+        </ol>
+    </dialog>
+    <script src="data.js"></script>
+    <script src="i18n.js"></script>
+    <script src="script.js"></script>
+    <script src="online.js"></script>
+</body>
+</html>

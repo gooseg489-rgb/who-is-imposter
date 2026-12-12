@@ -1,0 +1,325 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { once } = require('node:events');
+const { WebSocket } = require('ws');
+const { createGameServer } = require('../server');
+const { categories, cardText, avatars } = require('../data');
+
+async function setup(t, options) {
+    const app = createGameServer(options);
+    app.server.listen(0, '127.0.0.1'); await once(app.server, 'listening');
+    const origin = `http://127.0.0.1:${app.server.address().port}`;
+    t.after(() => app.close());
+    async function client() {
+        const ws = new WebSocket(origin.replace('http:', 'ws:') + '/ws', { origin });
+        const history = [];
+        ws.on('message', raw => history.push(JSON.parse(raw)));
+        await once(ws, 'open');
+        return { ws, history, send: (type, fields = {}) => ws.send(JSON.stringify({ type, ...fields })),
+            wait: async predicate => {
+                const end = Date.now() + 3000;
+                while (Date.now() < end) {
+                    const msg = history.find(predicate);
+                    if (msg) return msg;
+                    await new Promise(resolve => setTimeout(resolve, 5));
+                }
+                throw Error('Timed out waiting for message: ' + JSON.stringify(history));
+            }, clear: () => { history.length = 0; } };
+    }
+    return { origin, client };
+}
+async function roomOfThree(client) {
+    const clients = [await client(), await client(), await client()];
+    clients[0].send('create', { name: 'Host', avatar: '🤡' });
+    const session = await clients[0].wait(m => m.type === 'session');
+    for (let i = 1; i < 3; i++) {
+        clients[i].send('join', { code: session.code, name: `Player ${i}`, avatar: 'not an avatar' });
+        await clients[i].wait(m => m.type === 'session');
+    }
+    await clients[0].wait(m => m.type === 'state' && m.players.length === 3);
+    return { clients, code: session.code };
+}
+
+test('public suspicions and locked votes reveal private cards after everyone votes', async t => {
+    const { client, origin } = await setup(t);
+    const { clients, code } = await roomOfThree(client);
+    const [host, guest] = clients;
+    const hasMeasuredPings = m => m.phase === 'lobby' && m.players.length === 3 &&
+        m.players.every(p => Number.isInteger(p.latencyMs) && p.latencyMs > 0);
+    await Promise.all([host.wait(hasMeasuredPings), guest.wait(hasMeasuredPings)]);
+    for (const type of ['start', 'reset', 'category']) {
+        guest.clear(); guest.send(type, { category: 'actors' });
+        assert.match((await guest.wait(m => m.type === 'error')).message, /хосту/);
+    }
+    host.send('category', { category: 'games' });
+    await host.wait(m => m.type === 'state' && m.category === 'games');
+    host.send('start');
+    const states = await Promise.all(clients.map(c => c.wait(m => m.phase === 'playing')));
+    assert.equal(states.filter(s => s.ownCard.role === 'imposter').length, 1);
+    const civilians = states.filter(s => s.ownCard.role === 'civilian');
+    assert.equal(civilians[0].ownCard.word, civilians[1].ownCard.word);
+    assert.ok(categories.find(c => c.id === 'games').cards.some(card => cardText(card, 'ru') === civilians[0].ownCard.word));
+    for (const s of states) {
+        assert.equal(s.results, null);
+        assert.equal(s.winner, null);
+        assert.equal(s.players[0].avatar, '🤡');
+        assert.equal(new Set(s.players.map(p => p.avatar)).size, 3);
+        assert.ok(s.players.every(p => avatars.includes(p.avatar)));
+        assert.deepEqual(Object.keys(s.ownCard).sort(), s.ownCard.role === 'imposter' ? ['role'] : ['role', 'word']);
+        for (const p of s.players) assert.deepEqual(Object.keys(p).sort(), ['avatar', 'id', 'latencyMs', 'name', 'online', 'suspectIds', 'voteId']);
+        assert.ok(!JSON.stringify(s).includes('token'));
+    }
+    const outsider = await client();
+    outsider.send('join', { code, name: 'Late' });
+    assert.match((await outsider.wait(m => m.type === 'error')).message, /идёт/);
+    outsider.send('resume', { code, token: 'fake' });
+    await outsider.wait(m => m.type === 'sessionExpired');
+    const ids = states.map(state => state.selfId);
+    guest.clear(); guest.send('reveal', { round: 1 });
+    await guest.wait(m => m.type === 'error');
+    for (const [targetId, round] of [[ids[0], 999], [ids[1], 1], ['unknown', 1]]) {
+        guest.clear(); guest.send('vote', { round, targetId });
+        await guest.wait(m => m.type === 'error');
+    }
+
+    for (const [targetId, expected] of [[ids[0], [ids[0]]], [ids[2], [ids[0], ids[2]]], [ids[2], [ids[0]]], [ids[0], []]]) {
+        host.clear();
+        guest.send('suspect', { round: 1, targetId });
+        const publicState = await host.wait(m => m.phase === 'playing' && m.players[1].suspectIds.join() === expected.join());
+        assert.equal(publicState.results, null);
+        assert.equal(publicState.players[1].voteId, null);
+    }
+
+    host.clear();
+    guest.send('vote', { round: 1, targetId: ids[0], playerId: ids[2] });
+    const firstVote = await host.wait(m => m.phase === 'playing' && m.players[1].voteId === ids[0]);
+    assert.equal(firstVote.players[2].voteId, null);
+    assert.equal(firstVote.results, null);
+
+    guest.clear(); guest.send('vote', { round: 1, targetId: ids[2] });
+    assert.match((await guest.wait(m => m.type === 'error')).message, /зафиксирован/);
+
+    host.send('vote', { round: 1, targetId: ids[1] });
+    const secondVote = await host.wait(m => m.phase === 'playing' && m.players[0].voteId === ids[1]);
+    assert.equal(secondVote.results, null);
+    clients[2].send('vote', { round: 1, targetId: ids[0] });
+    for (const c of clients) {
+        const s = await c.wait(m => m.phase === 'revealed');
+        assert.equal(s.results.length, 3);
+        assert.equal(s.results.filter(p => p.role === 'imposter').length, 1);
+        assert.deepEqual(s.results.map(p => p.votes), [2, 1, 0]);
+        assert.equal(s.winner, states[0].ownCard.role === 'imposter' ? 'players' : 'imposter');
+        assert.equal(s.results[0].avatar, '🤡');
+    }
+
+    // Completed results remain intact when someone leaves before the next round.
+    host.clear(); clients[2].send('leave');
+    const afterLeave = await host.wait(m => m.phase === 'revealed' && m.players.length === 2);
+    assert.deepEqual(afterLeave.results.map(p => p.votes), [2, 1, 0]);
+    assert.deepEqual(afterLeave.results[0].voters.map(p => p.name), ['Player 1', 'Player 2']);
+    host.clear(); host.send('reset');
+    const reset = await host.wait(m => m.phase === 'lobby');
+    assert.equal(reset.ownCard, null); assert.equal(reset.results, null);
+    assert.ok(reset.players.every(p => p.voteId === null && p.suspectIds.length === 0));
+    for (const file of ['/server.js', '/package.json', '/test/server.test.js', '/.env']) {
+        assert.equal((await fetch(origin + file)).status, 404);
+    }
+    assert.equal((await fetch(origin + '/health')).status, 200);
+});
+
+test('reconnect restores only own role; host migration and departure cancel round', async t => {
+    const { client } = await setup(t, { disconnectGrace: 500 });
+    const { clients, code } = await roomOfThree(client);
+    const [host, guest, other] = clients;
+    const session = host.history.find(m => m.type === 'session');
+    host.send('start');
+    const before = await host.wait(m => m.phase === 'playing');
+    host.send('vote', { round: 1, targetId: before.players[1].id });
+    await guest.wait(m => m.phase === 'playing' && m.players[0].voteId === before.players[1].id);
+    host.ws.close(); await once(host.ws, 'close');
+    const reconnecting = await guest.wait(m => m.phase === 'playing' && m.hostId === m.selfId);
+    assert.equal(reconnecting.players[0].online, false);
+    assert.equal(reconnecting.players[0].latencyMs, null);
+    const resumed = await client(); resumed.send('resume', { code, token: session.token });
+    const restored = await resumed.wait(m => m.phase === 'playing');
+    assert.deepEqual(restored.ownCard, before.ownCard); assert.equal(restored.results, null);
+    assert.equal(restored.players[0].voteId, before.players[1].id);
+    guest.clear();
+    other.ws.close(); await once(other.ws, 'close');
+    const reset = await guest.wait(m => m.phase === 'lobby' && m.players.length === 2);
+    assert.equal(reset.ownCard, null); assert.equal(reset.results, null);
+    assert.ok(reset.players.every(p => p.voteId === null && p.suspectIds.length === 0));
+    guest.clear(); guest.send('start');
+    assert.match((await guest.wait(m => m.type === 'error')).message, /3 до 8/);
+});
+
+test('room isolation, capacity, input validation and origin enforcement', async t => {
+    const { client, origin } = await setup(t);
+    const a = await client();
+    a.send('create', { name: '' }); await a.wait(m => m.type === 'error');
+    a.send('create', { name: '<b>Guest</b>' });
+    const session = await a.wait(m => m.type === 'session');
+    for (let i = 1; i < 8; i++) {
+        const c = await client(); c.send('join', { name: 'Guest', code: session.code });
+        await c.wait(m => m.type === 'session');
+    }
+    const ninth = await client(); ninth.send('join', { name: 'Ninth', code: session.code });
+    assert.match((await ninth.wait(m => m.type === 'error')).message, /8 игроков/);
+    ninth.send('create', { name: 'Other room' });
+    const own = await ninth.wait(m => m.type === 'state');
+    assert.notEqual(own.code, session.code); assert.equal(own.players.length, 1);
+    a.clear(); a.send('category', { category: '__proto__' }); await a.wait(m => m.type === 'error');
+    a.clear(); a.ws.send('{broken'); await a.wait(m => m.type === 'error');
+    const bad = new WebSocket(origin.replace('http:', 'ws:') + '/ws', { origin: 'https://evil.example' });
+    const [err] = await once(bad, 'error'); assert.match(err.message, /403/);
+});
+
+test('players independently see translations of the same secret card', async t => {
+    const { client } = await setup(t);
+    const { clients } = await roomOfThree(client);
+    const [host, guest] = clients;
+    const defaultLanguage = await host.wait(m => m.phase === 'lobby');
+    assert.equal(defaultLanguage.language, 'ru');
+
+    host.send('category', { category: 'drinks' });
+    await host.wait(m => m.category === 'drinks');
+    guest.send('language', { language: 'en' });
+    await guest.wait(m => m.phase === 'lobby' && m.language === 'en');
+    host.send('start');
+
+    const states = await Promise.all(clients.map(c => c.wait(m => m.phase === 'playing')));
+    assert.deepEqual(states.map(state => state.language), ['ru', 'en', 'ru']);
+    const drinks = categories.find(category => category.id === 'drinks').cards;
+    const civilians = states.filter(state => state.ownCard.role === 'civilian');
+    const card = drinks.find(entry => civilians.every(state => cardText(entry, state.language) === state.ownCard.word));
+    assert.ok(card, 'The words must come from the same card in both languages.');
+
+    const index = states.findIndex(state => state === civilians[0]);
+    const newLanguage = civilians[0].language === 'en' ? 'ru' : 'en';
+    clients[index].send('language', { language: newLanguage });
+    const switched = await clients[index].wait(m => m.phase === 'playing' && m.language === newLanguage);
+    assert.equal(switched.round, states[index].round);
+    assert.equal(switched.ownCard.word, cardText(card, newLanguage));
+    assert.equal(switched.results, null);
+});
+
+test('each theme uses a single catalog of distinct cards with both translations', () => {
+    for (const { id, cards } of categories) {
+        const russian = cards.map(card => cardText(card, 'ru'));
+        const english = cards.map(card => cardText(card, 'en'));
+        assert.equal(russian.length, english.length, id);
+        assert.ok(russian.every(Boolean) && english.every(Boolean), id);
+        assert.equal(new Set(russian).size, cards.length, id);
+        assert.equal(new Set(english).size, cards.length, id);
+    }
+    const heroes = categories.find(c => c.id === 'dota-heroes').cards;
+    assert.ok(heroes.includes('Pudge') && heroes.every(card => typeof card === 'string'));
+});
+
+test('the winner is the players for a unique top-voted impostor, and the impostor for a tie or a wrong target', async t => {
+    const { client } = await setup(t);
+    const { clients } = await roomOfThree(client);
+    const [host] = clients;
+    const cases = [
+        { winner: 'players', mode: 'imposter' },
+        { winner: 'imposter', mode: 'tie' },
+        { winner: 'imposter', mode: 'civilian' }
+    ];
+
+    for (const [i, { winner, mode }] of cases.entries()) {
+        const round = i + 1;
+        host.send('start');
+        const states = await Promise.all(clients.map(c => c.wait(m => m.phase === 'playing' && m.round === round)));
+        const target = states.findIndex(state => state.ownCard.role === mode);
+        const ids = states.map(state => state.selfId);
+        for (const [index, player] of clients.entries()) {
+            const choice = target === -1 || target === index ? (index + 1) % clients.length : target;
+            player.send('vote', { round, targetId: ids[choice] });
+        }
+        const final = await host.wait(m => m.phase === 'revealed' && m.round === round);
+        assert.equal(final.winner, winner);
+        assert.equal(final.results.reduce((sum, player) => sum + player.votes, 0), clients.length);
+        host.send('reset');
+        const reset = await host.wait(m => m.phase === 'lobby' && m.round === round);
+        assert.equal(reset.winner, null);
+    }
+});
+
+test('avatar availability is public and updates when a competing player joins or leaves', async t => {
+    const { client } = await setup(t);
+    const [host, guest, watcher] = [await client(), await client(), await client()];
+    host.send('create', { name: 'Host', avatar: '🤡' });
+    const { code } = await host.wait(message => message.type === 'session');
+    watcher.send('watchAvatars', { code });
+    const first = await watcher.wait(message => message.type === 'avatars');
+    assert.deepEqual(first, { type: 'avatars', code, taken: ['🤡'] });
+
+    guest.send('join', { code, name: 'Guest', avatar: '🦊' });
+    await guest.wait(message => message.type === 'session');
+    await watcher.wait(message => message.type === 'avatars' && message.taken.includes('🦊'));
+
+    watcher.send('join', { code, name: 'Watcher', avatar: '🦊' });
+    assert.match((await watcher.wait(message => message.type === 'error')).message, /занят/);
+
+    watcher.clear();
+    guest.send('leave');
+    await watcher.wait(message => message.type === 'avatars' && !message.taken.includes('🦊'));
+    watcher.send('join', { code, name: 'Watcher', avatar: '🦊' });
+    const joined = await watcher.wait(message => message.type === 'state');
+    assert.equal(joined.players.find(player => player.id === joined.selfId).avatar, '🦊');
+});
+
+test('changing the next theme preserves the current round, card and vote', async t => {
+    const { client } = await setup(t);
+    const { clients } = await roomOfThree(client);
+    const [host, guest] = clients;
+    host.send('category', { category: 'drinks' });
+    await host.wait(message => message.category === 'drinks');
+    host.send('start');
+    const before = await host.wait(message => message.phase === 'playing');
+    host.send('vote', { round: before.round, targetId: before.players[1].id });
+    await host.wait(message => message.players?.[0].voteId === before.players[1].id);
+    guest.send('category', { category: 'actors' });
+    assert.match((await guest.wait(message => message.type === 'error')).message, /хосту/);
+
+    host.send('category', { category: 'actors' });
+    const changed = await host.wait(message => message.category === 'actors');
+    assert.equal(changed.round, before.round);
+    assert.equal(changed.roundCategory, 'drinks');
+    assert.deepEqual(changed.ownCard, before.ownCard);
+    assert.equal(changed.players[0].voteId, before.players[1].id);
+
+    host.send('reset');
+    await host.wait(message => message.phase === 'lobby' && message.category === 'actors');
+    host.send('start');
+    const next = await host.wait(message => message.phase === 'playing' && message.round === before.round + 1);
+    assert.equal(next.roundCategory, 'actors');
+    assert.ok(next.players.every(player => player.voteId === null));
+});
+
+test('abstaining is rejected and voting does not lock suspicions', async t => {
+    const { client } = await setup(t);
+    const { clients } = await roomOfThree(client);
+    const [host, guest, third] = clients;
+    host.send('start');
+    const playing = await host.wait(message => message.phase === 'playing');
+    const [hostId, guestId] = playing.players.map(player => player.id);
+    guest.send('abstain', { round: playing.round, targetId: hostId });
+    assert.match((await guest.wait(message => message.type === 'error')).message, /Неизвестное действие/);
+    guest.send('vote', { round: playing.round, targetId: hostId });
+    await host.wait(message => message.players?.[1]?.voteId === hostId);
+    guest.send('suspect', { round: playing.round, targetId: hostId });
+    await host.wait(message => message.players?.[1]?.suspectIds.includes(hostId));
+    host.send('vote', { round: playing.round, targetId: guestId });
+    third.send('vote', { round: playing.round, targetId: guestId });
+    const done = await host.wait(message => message.phase === 'revealed');
+    assert.deepEqual(done.results.map(result => result.votes), [1, 2, 0]);
+    guest.clear();
+    guest.send('start');
+    assert.match((await guest.wait(message => message.type === 'error')).message, /хосту/);
+    host.send('start');
+    const next = await host.wait(message => message.phase === 'playing' && message.round === playing.round + 1);
+    assert.equal(next.results, null);
+    assert.equal(next.winner, null);
+    assert.ok(next.players.every(player => player.voteId === null && player.suspectIds.length === 0));
+});

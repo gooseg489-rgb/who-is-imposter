@@ -1,0 +1,12 @@
+{
+  "name": "who-is-imposter",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "start": "node server.js",
+    "dev": "IMPOSTER_HOST=127.0.0.1 node --watch server.js",
+    "test": "node --test"
+  },
+  "engines": { "node": ">=22" },
+  "dependencies": { "ws": "^8.18.0" }
+}
