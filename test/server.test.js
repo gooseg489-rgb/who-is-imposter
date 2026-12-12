@@ -323,3 +323,51 @@ test('abstaining is rejected and voting does not lock suspicions', async t => {
     assert.equal(next.winner, null);
     assert.ok(next.players.every(player => player.voteId === null && player.suspectIds.length === 0));
 });
+
+test('the impostor can enter one guess and the civilians decide the winner', async t => {
+    const { client } = await setup(t);
+    const { clients } = await roomOfThree(client);
+    const [host] = clients;
+    for (const [round, choices, winner] of [[1, [true, true], 'imposter'], [2, [true, false], 'players']]) {
+        host.send('start');
+        const dealing = await Promise.all(clients.map(c => c.wait(m => m.phase === 'playing' && m.round === round)));
+        const impostorIndex = dealing.findIndex(state => state.ownCard.role === 'imposter');
+        const impostor = clients[impostorIndex];
+        const civilians = clients.filter(c => c !== impostor);
+        const targetId = dealing[impostorIndex].selfId;
+        assert.equal(dealing[impostorIndex].guess, null);
+        civilians[0].clear();
+        civilians[0].send('guess', { round, answer: 'Тест' });
+        assert.match((await civilians[0].wait(m => m.type === 'error')).message, /только импостер/);
+        civilians[0].send('vote', { round, targetId });
+        await host.wait(m => m.phase === 'playing' && m.round === round && m.players.some(p => p.voteId === targetId));
+
+        impostor.send('guess', { round, answer: ' Тест ' });
+        const pending = await impostor.wait(m => m.phase === 'playing' && m.round === round && m.guess?.text === 'Тест');
+        assert.deepEqual(pending.guess, { text: 'Тест', reviewed: 0, total: 2, decided: false });
+        assert.deepEqual(pending.ownCard, { role: 'imposter' });
+        assert.equal(pending.results, null);
+        impostor.clear();
+        impostor.send('guess', { round, answer: 'Другой ответ' });
+        assert.match((await impostor.wait(m => m.type === 'error')).message, /уже отправлен/);
+        impostor.clear();
+        impostor.send('judgeGuess', { round, correct: true });
+        assert.match((await impostor.wait(m => m.type === 'error')).message, /только мирные/);
+        civilians[1].clear();
+        civilians[1].send('vote', { round, targetId });
+        assert.match((await civilians[1].wait(m => m.type === 'error')).message, /оцените ответ/);
+
+        civilians[0].clear();
+        civilians[0].send('judgeGuess', { round, correct: choices[0] });
+        await civilians[0].wait(m => m.phase === 'playing' && m.guess?.decided && m.guess.reviewed === 1);
+        civilians[0].send('judgeGuess', { round, correct: false });
+        assert.match((await civilians[0].wait(m => m.type === 'error')).message, /зафиксировано/);
+        civilians[1].send('judgeGuess', { round, correct: choices[1] });
+        for (const c of clients) {
+            const result = await c.wait(m => m.phase === 'revealed' && m.round === round);
+            assert.equal(result.winner, winner);
+            assert.equal(result.guess.text, 'Тест');
+            assert.equal(result.results.reduce((sum, player) => sum + player.votes, 0), 1);
+        }
+    }
+});

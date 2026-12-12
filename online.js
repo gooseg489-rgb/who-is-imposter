@@ -6,7 +6,9 @@
     const playerMarksDialog = $('playerMarksDialog');
     let inspectedMarks;
     let scrollGrabOffset = 0;
-    let socket, state, session = null, retryTimer, screen = 'home', cardKey = '', resultsKey = '', selectedPlayer = null;
+    const guessDialog = $('guessDialog');
+    const guessReview = $('guessReview');
+    let socket, state, session = null, retryTimer, screen = 'home', cardKey = '', resultsKey = '', guessKey = '';
     const isOnline = () => screen === 'create' || screen === 'join';
     const modeButtons = { local: $('localMode'), create: $('createMode'), join: $('joinMode') };
     try { session = JSON.parse(sessionStorage.getItem('imposter-session')); } catch {}
@@ -47,7 +49,10 @@
     const onlineCategory = createPicker('onlineCategory', themeOptions(displayedLanguage), categories[0].id, category => {
         send('category', { category });
     });
-    const error = message => { $('onlineError').textContent = message; };
+    const error = message => {
+        $('onlineError').textContent = guessDialog.open ? '' : message;
+        $('guessError').textContent = guessDialog.open ? message : '';
+    };
     function saveSession(value) {
         session = value;
         try {
@@ -63,7 +68,7 @@
     function clearRoom() {
         clearTimeout(copyTimer);
         $('copyFeedback').textContent = '';
-        saveSession(null); state = null; cardKey = ''; resultsKey = ''; selectedPlayer = null;
+        saveSession(null); state = null; cardKey = ''; resultsKey = ''; guessKey = '';
         watchedCode = null;
         takenAvatars = new Set();
         refreshAvatarChoosers();
@@ -74,6 +79,8 @@
         $('ownCard').replaceChildren();
         $('resultsDialog').close();
         playerMarksDialog.close();
+        guessDialog.close();
+        guessReview.close();
         $('results').replaceChildren();
         setConnection(connectionMessage);
         showEntry();
@@ -141,6 +148,7 @@
             refreshAvatarChoosers();
             $('ownCard').replaceChildren(); cardKey = '';
             onlineCategory.disabled = true;
+            if (state) render();
             if (isOnline()) retryTimer = setTimeout(connect, 1500);
         };
         connection.onerror = () => {
@@ -183,7 +191,6 @@
         const host = state.selfId === state.hostId;
         const playing = state.phase === 'playing';
         const entering = $('roomPanel').classList.contains('hidden');
-        if (!playing || !state.players.some(player => player.id === selectedPlayer)) selectedPlayer = null;
         $('roomPanel').dataset.phase = state.phase;
         document.body.dataset.screen = 'room';
         document.body.dataset.roundPhase = state.phase;
@@ -208,9 +215,9 @@
         const activeTheme = categories.find(category => category.id === state.roundCategory);
         $('activeTheme').classList.toggle('hidden', !activeTheme);
         $('activeTheme').textContent = activeTheme ? t('currentTheme', { theme: themeName(activeTheme, interfaceLanguage) }) : '';
-        renderPlayers(playing);
+        renderPlayers(playing, connected);
         if (playerMarksDialog.open) refreshPlayerMarks();
-        updateBallot(playing, connected);
+        renderGuess(playing, connected);
         $('startRound').classList.toggle('hidden', !host || !inLobby);
         $('startRound').disabled = !connected || state.players.length < 3 || state.players.some(p => !p.online);
         $('resetRound').classList.toggle('hidden', !host || !playing);
@@ -453,24 +460,54 @@
         container.append(badge);
     }
 
-    function updateBallot(playing, connected) {
-        $('ballotActions').classList.toggle('hidden', !playing);
-        const self = state.players.find(player => player.id === state.selfId);
-        const suspect = $('suspectSelected');
-        const vote = $('voteSelected');
-        suspect.disabled = !connected || !selectedPlayer;
-        suspect.setAttribute('aria-pressed', String(self.suspectIds.includes(selectedPlayer)));
-        vote.disabled = !connected || !selectedPlayer || Boolean(self.voteId);
-        vote.querySelector('[data-i18n="castVote"]').textContent = t(self.voteId ? 'voted' : 'castVote');
+    function renderGuess(playing, connected) {
+        const imposter = state.ownCard?.role === 'imposter';
+        const pending = playing && state.guess;
+        $('openGuess').classList.toggle('hidden', !playing || !imposter || Boolean(pending));
+        $('openGuess').disabled = !connected;
+        $('openGuessReview').classList.toggle('hidden', !pending);
+        $('submitGuess').disabled = !connected;
+        if (!playing || !imposter || pending) guessDialog.close();
+        if (!pending) {
+            guessKey = '';
+            guessReview.close();
+            return;
+        }
+        $('guessText').textContent = pending.text;
+        $('guessWordReference').classList.toggle('hidden', imposter);
+        $('guessWordReference').textContent = imposter ? '' : t('guessReference', { word: state.ownCard.word });
+        $('guessProgress').textContent = t('guessProgress', { ready: pending.reviewed, total: pending.total });
+        $('guessDecisions').classList.toggle('hidden', imposter || pending.decided);
+        $('rejectGuess').disabled = !connected;
+        $('acceptGuess').disabled = !connected;
+        const key = `${state.code}:${state.round}`;
+        if (guessKey !== key) {
+            guessKey = key;
+            playerMarksDialog.close();
+            guessReview.showModal();
+        }
     }
 
-    function selectCandidate(id) {
-        selectedPlayer = selectedPlayer === id ? null : id;
-        for (const row of $('roomPlayers').children) {
-            row.classList.toggle('is-selected', row.dataset.playerId === selectedPlayer);
-            row.querySelector('.candidate')?.setAttribute('aria-pressed', String(row.dataset.playerId === selectedPlayer));
-        }
-        updateBallot(true, socket?.readyState === WebSocket.OPEN);
+    function cardAction(type, target, self, connected) {
+        const voting = type === 'vote';
+        const active = voting ? self.voteId === target.id : self.suspectIds.includes(target.id);
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'round-card-action';
+        button.dataset.action = type;
+        const label = t(voting ? 'votePlayer' : 'suspectPlayer', { name: target.name });
+        button.title = label;
+        button.setAttribute('aria-label', label);
+        button.setAttribute('aria-pressed', String(active));
+        button.disabled = !connected || Boolean(state.guess) || (voting && Boolean(self.voteId));
+        button.textContent = voting ? '✓' : '⚠︎';
+        button.onclick = () => {
+            if (voting) {
+                for (const vote of playerList.querySelectorAll('[data-action="vote"]')) vote.disabled = true;
+            }
+            send(type, { targetId: target.id, round: state.round });
+        };
+        return button;
     }
 
     function updatePlayerScrollbar() {
@@ -495,7 +532,7 @@
         playerList.scrollTop = progress * (playerList.scrollHeight - playerList.clientHeight);
     }
 
-    function renderPlayers(playing) {
+    function renderPlayers(playing, connected) {
         const list = playerList;
         const inLobby = state.phase === 'lobby';
         const revealed = state.phase === 'revealed';
@@ -504,6 +541,7 @@
         list.style.setProperty('--player-columns', String(count <= 3 ? count : Math.ceil(count / 2)));
         const focus = document.activeElement;
         const rowId = list.contains(focus) ? focus.closest('li')?.dataset.playerId : null;
+        const focusedAction = focus.dataset.action;
         const self = state.players.find(player => player.id === state.selfId);
         list.replaceChildren(...state.players.map(player => {
             const li = document.createElement('li');
@@ -555,19 +593,10 @@
                 }
                 identity.append(presence);
             }
+            li.append(identity);
             if (playing && player.id !== self.id) {
-                const candidate = document.createElement('button');
-                candidate.type = 'button';
-                candidate.className = 'candidate';
-                candidate.setAttribute('aria-label', t('selectPlayer', { name: player.name }));
-                candidate.setAttribute('aria-pressed', String(player.id === selectedPlayer));
-                candidate.append(identity);
-                li.onclick = () => selectCandidate(player.id);
-                li.append(candidate);
-            } else {
-                li.append(identity);
+                li.append(cardAction('suspect', player, self, connected), cardAction('vote', player, self, connected));
             }
-            li.classList.toggle('is-selected', player.id === selectedPlayer);
             li.classList.toggle('my-suspicion', self.suspectIds.includes(player.id));
             li.classList.toggle('my-vote', self.voteId === player.id);
             const marks = document.createElement('div');
@@ -575,8 +604,6 @@
             appendMarks(marks, player.id, 'suspect-mark', 'suspicionMarks');
             appendMarks(marks, player.id, 'vote-mark', 'voteMarks');
             if (marks.children.length) li.append(marks);
-            if (state.players.some(voter => voter.voteId === player.id)) li.classList.add('has-votes');
-            else if (marks.children.length) li.classList.add('has-suspicions');
             return li;
         }));
 
@@ -584,7 +611,7 @@
         updatePlayerScrollbar();
         if (rowId) {
             const row = Array.from(list.children).find(el => el.dataset.playerId === rowId);
-            const button = row?.querySelector('.candidate');
+            const button = focusedAction && row?.querySelector(`[data-action="${focusedAction}"]:enabled`);
             (button || row)?.focus({ preventScroll: true });
         }
     }
@@ -599,6 +626,8 @@
             resultsKey = '';
             return;
         }
+        $('guessResult').classList.toggle('hidden', !state.guess);
+        $('guessResult').textContent = state.guess ? `${t('imposterGuess')} — ${state.guess.text}` : '';
         const winner = $('winner');
         const playersWon = state.winner === 'players';
         winner.classList.toggle('imposter-wins', !playersWon);
@@ -657,14 +686,18 @@
         selectScreen('home');
         $('localMode').focus();
     };
-    $('suspectSelected').onclick = () => {
-        if (selectedPlayer) send('suspect', { targetId: selectedPlayer, round: state.round });
+    $('openGuess').onclick = () => {
+        $('guessForm').reset();
+        $('guessError').textContent = '';
+        guessDialog.showModal();
     };
-    $('voteSelected').onclick = () => {
-        if (!selectedPlayer) return;
-        $('voteSelected').disabled = true;
-        send('vote', { targetId: selectedPlayer, round: state.round });
+    $('guessForm').onsubmit = event => {
+        event.preventDefault();
+        send('guess', { round: state.round, answer: $('guessInput').value.trim() });
     };
+    $('openGuessReview').onclick = () => guessReview.showModal();
+    $('acceptGuess').onclick = () => send('judgeGuess', { round: state.round, correct: true });
+    $('rejectGuess').onclick = () => send('judgeGuess', { round: state.round, correct: false });
     for (const [mode, button] of Object.entries(modeButtons)) {
         button.onclick = () => selectScreen(mode);
     }

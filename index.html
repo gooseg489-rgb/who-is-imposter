@@ -149,16 +149,14 @@
                             <ul id="roomPlayers" class="room-players" aria-label="Игроки" data-i18n-label="players"></ul>
                             <div id="playerScrollbar" class="player-scrollbar" aria-hidden="true" hidden><span></span></div>
                         </div>
-                        <div id="ballotActions" class="ballot-actions hidden">
-                            <button id="suspectSelected" class="secondary" type="button" aria-pressed="false"><span class="action-icon" aria-hidden="true">⚠︎</span><span data-i18n="suspect">Подозреваю</span></button>
-                            <button id="voteSelected" class="primary" type="button"><span class="action-icon action-vote" aria-hidden="true">⚒</span><span data-i18n="castVote">Проголосовать</span></button>
-                        </div>
                         </section>
                         <div class="room-actions">
                             <button id="showResults" class="secondary hidden" type="button" data-i18n="resultsHeading">Итоги раунда</button>
                             <button id="resetRound" class="secondary hidden" type="button" data-i18n="backToLobby">Вернуть всех в лобби</button>
                             <button id="leaveRoom" class="quiet" type="button" data-i18n="leaveRoom">Выйти из комнаты</button>
                             <button id="nextRound" class="primary hidden" type="button" data-i18n="nextRound">Следующий раунд</button>
+                            <button id="openGuess" class="primary hidden" type="button" aria-haspopup="dialog" data-i18n="guessWord">Угадать слово</button>
+                            <button id="openGuessReview" class="secondary hidden" type="button" aria-haspopup="dialog" data-i18n="imposterGuess">Ответ импостера</button>
                         </div>
                         <dialog id="resultsDialog" class="results-dialog" aria-labelledby="resultsHeading">
                             <header class="results-header">
@@ -168,7 +166,37 @@
                                 </form>
                             </header>
                             <p id="winner" class="winner-banner"></p>
+                            <p id="guessResult" class="guess-result hidden"></p>
                             <ul id="results" class="results-list"></ul>
+                        </dialog>
+                        <dialog id="guessDialog" class="results-dialog guess-dialog" aria-labelledby="guessHeading">
+                            <header class="results-header">
+                                <h2 id="guessHeading" data-i18n="guessWord">Угадать слово</h2>
+                                <form method="dialog">
+                                    <button class="close-dialog" type="submit" data-i18n-label="close" aria-label="Закрыть">×</button>
+                                </form>
+                            </header>
+                            <form id="guessForm" class="guess-form">
+                                <label for="guessInput" data-i18n="yourGuess">Твой ответ</label>
+                                <input id="guessInput" name="answer" maxlength="80" autocomplete="off" required autofocus>
+                                <p id="guessError" class="error" role="alert"></p>
+                                <button id="submitGuess" class="primary" type="submit" data-i18n="submitGuess">Отправить ответ</button>
+                            </form>
+                        </dialog>
+                        <dialog id="guessReview" class="results-dialog guess-dialog" aria-labelledby="guessReviewHeading">
+                            <header class="results-header">
+                                <h2 id="guessReviewHeading" data-i18n="imposterGuess">Ответ импостера</h2>
+                                <form method="dialog">
+                                    <button class="close-dialog" type="submit" data-i18n-label="close" aria-label="Закрыть">×</button>
+                                </form>
+                            </header>
+                            <p id="guessText" class="guess-text"></p>
+                            <p id="guessWordReference" class="guess-reference hidden"></p>
+                            <p id="guessProgress" class="hint" role="status"></p>
+                            <div id="guessDecisions" class="guess-decisions hidden">
+                                <button id="rejectGuess" class="secondary" type="button" data-i18n="rejectGuess">Не засчитать</button>
+                                <button id="acceptGuess" class="primary" type="button" data-i18n="acceptGuess">Засчитать</button>
+                            </div>
                         </dialog>
                         <dialog id="playerMarksDialog" class="results-dialog player-marks-dialog" aria-labelledby="playerMarksHeading">
                             <header class="results-header">
@@ -197,6 +225,7 @@
             <li data-i18n="ruleTwo">Дай подсказку, не называя слово.</li>
             <li data-i18n="ruleThree">Отмечай подозреваемых. Голос можно отдать один раз.</li>
             <li data-i18n="ruleWin">Игроки побеждают, если импостер один набрал больше всех голосов. Иначе побеждает импостер.</li>
+            <li data-i18n="ruleGuess">В сетевом раунде импостер может один раз угадать слово. Если большинство мирных засчитает ответ, выигрывает импостер. Иначе выигрывают мирные.</li>
         </ol>
     </dialog>
     <script src="data.js"></script>
