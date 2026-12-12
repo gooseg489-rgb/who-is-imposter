@@ -160,7 +160,7 @@
 
     function selectScreen(next) {
         if (state) return;
-        if (screen === 'local' && next !== 'local') hideLocalPrivateView();
+        if (screen === 'local' && next !== 'local') resetLocalGame({ clearSetup: true });
         screen = next;
         document.body.dataset.screen = next;
         document.querySelector('.mode-switch').classList.toggle('hidden', next !== 'home');

@@ -202,12 +202,23 @@ localSetup.addEventListener('submit', event => {
     startLocalRound();
 });
 
-localSettings.addEventListener('click', () => {
+function resetLocalGame({ clearSetup = false } = {}) {
     localRound = null;
     localSetup.classList.remove('hidden');
     localBoard.classList.add('hidden');
     localContent.replaceChildren();
     delete localPanel.dataset.localPhase;
+    localPanel.style.removeProperty('--local-players');
+    if (clearSetup) {
+        localCategory.value = categories[0].id;
+        playerCountInput.value = '3';
+        for (const player of localRoster) player.name = '';
+        updateNameInputs();
+    }
+}
+
+localSettings.addEventListener('click', () => {
+    resetLocalGame();
     document.getElementById('localCategory').focus();
 });
 
