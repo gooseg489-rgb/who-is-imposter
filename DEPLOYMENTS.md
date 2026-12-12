@@ -4,8 +4,9 @@
 
 | Дата и время | Статус | ID деплоя | Описание |
 | --- | --- | --- | --- |
-| 2026-12-12 21:18:18 | SUCCESS | `ea0a81da-2474-4870-b3dc-4f1d6900f8a5` | Impostor guesses and card controls (3bf6a46) |
-| 2026-12-12 19:01:47 | REMOVING | `87daa930-b880-49a6-80f0-84af05632c49` | Remove rules button icon (b6c3706) |
+| 2026-12-12 21:27:32 | SUCCESS | `dd275fbc-f197-4d92-85f7-e875faca9cc2` | Awkward Situations and shuffled round order (842246f) |
+| 2026-12-12 21:18:18 | REMOVING | `ea0a81da-2474-4870-b3dc-4f1d6900f8a5` | Impostor guesses and card controls (3bf6a46) |
+| 2026-12-12 19:01:47 | REMOVED | `87daa930-b880-49a6-80f0-84af05632c49` | Remove rules button icon (b6c3706) |
 | 2026-12-12 14:52:52 | REMOVED | `698b5e98-5c73-4f69-bb4b-740216e7aba3` | Local pass-and-play redesign and reset (a20e023) |
 | 2026-12-12 14:36:39 | REMOVED | `edf4dc86-7f5d-4eed-9fa0-f3b1288e921c` | Illustrated cat main menu (fc0169c) |
 | 2026-12-12 14:24:04 | REMOVED | `346caf2b-caa2-4419-9df2-120b12bfa0d6` | Lobby, voting, round results and next round |
