@@ -145,10 +145,18 @@
                             <h3 id="playerBoardHeading" data-i18n="players">Игроки</h3>
                             <p id="roundStatus" class="round-status" role="status"></p>
                         </div>
-                        <div class="player-list-viewport">
+                        <div id="notesViews" class="notes-views" role="group" aria-label="Вид раунда" data-i18n-label="roundView" hidden>
+                            <button id="showRoundPlayers" type="button" aria-controls="playerListViewport" aria-pressed="true" data-i18n="players">Игроки</button>
+                            <button id="showRoundWords" type="button" aria-controls="imposterNotes" aria-pressed="false" data-i18n="imposterWords">Слова темы</button>
+                        </div>
+                        <div id="playerListViewport" class="player-list-viewport">
                             <ul id="roomPlayers" class="room-players" aria-label="Игроки" data-i18n-label="players"></ul>
                             <div id="playerScrollbar" class="player-scrollbar" aria-hidden="true" hidden><span></span></div>
                         </div>
+                        <aside id="imposterNotes" class="imposter-notes" aria-labelledby="imposterNotesHeading" hidden>
+                            <h3 id="imposterNotesHeading"></h3>
+                            <ul id="imposterWords" class="imposter-words" aria-labelledby="imposterNotesHeading" tabindex="0"></ul>
+                        </aside>
                         </section>
                         <div class="room-actions">
                             <button id="showResults" class="secondary hidden" type="button" data-i18n="resultsHeading">Итоги раунда</button>
