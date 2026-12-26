@@ -575,7 +575,10 @@
         button.setAttribute('aria-label', label);
         button.setAttribute('aria-pressed', String(active));
         button.disabled = !connected || Boolean(state.guess) || (voting && Boolean(self.voteId));
-        button.textContent = voting ? '✓' : '⚠︎';
+        const icon = document.createElement('span');
+        icon.className = 'round-action-icon';
+        icon.setAttribute('aria-hidden', 'true');
+        button.append(icon);
         button.onclick = () => {
             if (voting) {
                 for (const vote of playerList.querySelectorAll('[data-action="vote"]')) vote.disabled = true;
