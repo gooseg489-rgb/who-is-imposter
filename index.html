@@ -76,7 +76,10 @@
                     </section>
                 </section>
 
-                <aside id="ownCard" class="private-word" aria-live="polite"></aside>
+                <div class="round-heading">
+                    <p id="roundTheme" class="round-theme"></p>
+                    <aside id="ownCard" class="private-word" aria-live="polite"></aside>
+                </div>
 
                 <section id="onlinePanel" class="surface hidden" aria-label="Игра по сети" data-i18n-label="onlineRegion">
                     <p id="connectionStatus" class="connection" role="status">Подключение…</p>
@@ -241,6 +244,13 @@
                                 <button id="acceptBond" class="primary" type="button" data-i18n="acceptBond">Согласиться</button>
                             </div>
                         </dialog>
+                        <div id="markPreview" popover="manual" role="region" aria-labelledby="previewHeading">
+                            <header>
+                                <h3 id="previewHeading"></h3>
+                                <button type="button" aria-label="Закрыть" data-i18n-label="close">×</button>
+                            </header>
+                            <ul id="previewNames" class="player-mark-names"></ul>
+                        </div>
                         <dialog id="playerMarksDialog" class="results-dialog player-marks-dialog" aria-labelledby="playerMarksHeading">
                             <header class="results-header">
                                 <h2 id="playerMarksHeading"></h2>

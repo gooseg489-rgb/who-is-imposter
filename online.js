@@ -4,6 +4,8 @@
     const playerScrollbar = $('playerScrollbar');
     const playerScrollThumb = playerScrollbar.firstElementChild;
     const playerMarksDialog = $('playerMarksDialog');
+    const preview = $('markPreview');
+    let activeMark, hideTimer, restoringFocus = false;
     let inspectedMarks;
     let scrollGrabOffset = 0;
     const guessDialog = $('guessDialog');
@@ -73,6 +75,7 @@
         socket.send(JSON.stringify({ type, ...fields }));
     }
     function clearRoom() {
+        hideMark();
         clearTimeout(copyTimer);
         $('copyFeedback').textContent = '';
         saveSession(null); state = null; cardKey = ''; resultsKey = ''; guessKey = '';
@@ -233,10 +236,13 @@
 
         document.querySelector('label[for="onlineCategory"]').textContent = t(inLobby ? 'roundTheme' : 'nextRoundTheme');
         const activeTheme = categories.find(category => category.id === state.roundCategory);
+        const theme = activeTheme && themeName(activeTheme, interfaceLanguage);
+        $('roundTheme').textContent = playing && theme ? t('roundThemeSummary', { theme }) : '';
         $('activeTheme').classList.toggle('hidden', !activeTheme);
-        $('activeTheme').textContent = activeTheme ? t('currentTheme', { theme: themeName(activeTheme, interfaceLanguage) }) : '';
+        $('activeTheme').textContent = theme ? t('currentTheme', { theme }) : '';
         renderImposterNotes(activeTheme);
         renderPlayers(playing, connected);
+        if (activeMark) refreshMark();
         if (playerMarksDialog.open) refreshPlayerMarks();
         renderBondOffer(playing, connected);
         renderGuess(playing, connected);
@@ -438,15 +444,22 @@
     }
 
     function playersForDetails(id, kind) {
-        if (kind === 'bonds') {
-            const ids = state.bonds.filter(pair => pair.includes(id)).map(pair => pair.find(other => other !== id));
-            return state.players.filter(player => ids.includes(player.id))
-                .sort((a, b) => state.playerOrder.indexOf(a.id) - state.playerOrder.indexOf(b.id));
-        }
         if (state.phase === 'revealed') {
-            return state.results.find(player => player.id === id)?.voters ?? [];
+            return kind === 'vote-mark' ? state.results.find(player => player.id === id)?.voters ?? [] : [];
         }
-        return state.players.filter(player => kind === 'vote-mark' ? player.voteId === id : player.suspectIds.includes(id));
+        return state.players.filter(player => {
+            if (kind === 'vote-mark') return player.voteId === id;
+            if (kind === 'suspect-mark') return player.suspectIds.includes(id);
+            return player.id !== id && state.bonds.some(pair => pair.includes(id) && pair.includes(player.id));
+        }).sort((a, b) => state.playerOrder.indexOf(a.id) - state.playerOrder.indexOf(b.id));
+    }
+
+    function markItems(players) {
+        return players.map(player => {
+            const item = document.createElement('li');
+            item.append(playerAvatar(player.avatar), player.name);
+            return item;
+        });
     }
 
     function refreshPlayerMarks() {
@@ -456,11 +469,7 @@
         const players = playersForDetails(id, kind);
         if (!players.length) return playerMarksDialog.close();
         $('playerMarksHeading').textContent = `${t(label)} · ${marked.name}`;
-        $('playerMarkNames').replaceChildren(...players.map(player => {
-            const item = document.createElement('li');
-            item.append(playerAvatar(player.avatar), player.name);
-            return item;
-        }));
+        $('playerMarkNames').replaceChildren(...markItems(players));
     }
 
     function bindMarkDetails(button, id, kind, label, players) {
@@ -473,18 +482,6 @@
             refreshPlayerMarks();
             playerMarksDialog.showModal();
         };
-    }
-
-    function appendMarks(container, id, kind, label) {
-        const players = playersForDetails(id, kind);
-        if (!players.length) return;
-        const badge = document.createElement('button');
-        badge.className = `player-mark ${kind}`;
-        bindMarkDetails(badge, id, kind, label, players);
-        const count = document.createElement('strong');
-        count.textContent = players.length;
-        badge.append(`${t(label)} `, count);
-        container.append(badge);
     }
 
     function renderImposterNotes(theme) {
@@ -615,6 +612,14 @@
         if (!bondDialog.open) bondDialog.showModal();
     }
 
+    function actionIcon(type) {
+        if (type === 'offerBond') return $('bondIcon').content.cloneNode(true);
+        const icon = document.createElement('span');
+        icon.className = `round-action-icon ${type}-icon`;
+        icon.setAttribute('aria-hidden', 'true');
+        return icon;
+    }
+
     function cardAction(type, target, self, connected) {
         const voting = type === 'vote';
         const bonding = type === 'offerBond';
@@ -635,14 +640,7 @@
             button.disabled ||= pending || (!bonded && !target.online);
             button.classList.toggle('pending', pending);
         }
-        if (bonding) {
-            button.append($('bondIcon').content.cloneNode(true));
-        } else {
-            const icon = document.createElement('span');
-            icon.className = 'round-action-icon';
-            icon.setAttribute('aria-hidden', 'true');
-            button.append(icon);
-        }
+        button.append(actionIcon(type));
         button.onclick = () => {
             if (voting) {
                 for (const vote of playerList.querySelectorAll('[data-action="vote"]')) vote.disabled = true;
@@ -685,10 +683,11 @@
         const focus = document.activeElement;
         const rowId = list.contains(focus) ? focus.closest('li')?.dataset.playerId : null;
         const focusedAction = focus.dataset.action;
-        const focusedPartner = focus.dataset.partnerId;
+        const focusedGroup = focus.dataset.kind;
         const self = state.players.find(player => player.id === state.selfId);
         const playersById = new Map(state.players.map(player => [player.id, player]));
         const displayPlayers = state.playerOrder?.map(id => playersById.get(id)).filter(Boolean) ?? state.players;
+        restoringFocus = Boolean(rowId);
         list.replaceChildren(...displayPlayers.map(player => {
             const li = document.createElement('li');
             li.dataset.playerId = player.id;
@@ -741,23 +740,21 @@
             }
             li.append(identity);
             if (playing && player.id !== self.id) {
-                li.append(cardAction('suspect', player, self, connected), cardAction('offerBond', player, self, connected),
+                li.append(cardAction('offerBond', player, self, connected), cardAction('suspect', player, self, connected),
                     cardAction('vote', player, self, connected));
             }
-            const details = document.createElement('div');
-            details.className = 'player-details';
-            if (playing && state.bonds.length) {
-                const partners = playersForDetails(player.id, 'bonds');
-                if (partners.length) details.append(bondPartners(player, partners));
+            if (playing) {
+                li.classList.toggle('my-suspicion', self.suspectIds.includes(player.id));
+                li.classList.toggle('my-vote', self.voteId === player.id);
+                const details = document.createElement('div');
+                details.className = 'player-details';
+                details.append(
+                    markGroup(player, 'vote-mark', 'voteMarks', 'vote'),
+                    markGroup(player, 'suspect-mark', 'suspicionMarks', 'suspect'),
+                    markGroup(player, 'bonds', 'bonds', 'offerBond')
+                );
+                li.append(details);
             }
-            li.classList.toggle('my-suspicion', self.suspectIds.includes(player.id));
-            li.classList.toggle('my-vote', self.voteId === player.id);
-            const marks = document.createElement('div');
-            marks.className = 'player-marks';
-            appendMarks(marks, player.id, 'suspect-mark', 'suspicionMarks');
-            appendMarks(marks, player.id, 'vote-mark', 'voteMarks');
-            if (marks.children.length) details.append(marks);
-            if (details.children.length) li.append(details);
             return li;
         }));
 
@@ -766,51 +763,136 @@
         if (rowId) {
             const row = Array.from(list.children).find(el => el.dataset.playerId === rowId);
             const button = focusedAction && row?.querySelector(`[data-action="${focusedAction}"]:enabled`);
-            const partner = focusedPartner && row?.querySelector(`[data-partner-id="${focusedPartner}"]`);
-            (button || partner || row)?.focus({ preventScroll: true });
+            const group = focusedGroup && row?.querySelector(`[data-kind="${focusedGroup}"]:enabled`);
+            (button || group || row)?.focus({ preventScroll: true });
         }
-        if (playing) highlightPartner();
+        restoringFocus = false;
+        if (playing) highlightPerson();
     }
 
-    function bondPartners(player, partners) {
-        const strip = document.createElement('div');
-        strip.className = 'bond-partners';
-        for (const partner of partners) {
-            const button = document.createElement('button');
-            button.type = 'button';
-            button.className = 'bond-partner';
-            button.dataset.partnerId = partner.id;
-            button.dataset.name = partner.name;
-            button.setAttribute('aria-label', t('bondPartner', { name: partner.name }));
-            const duplicate = state.players.some(other => other.id !== partner.id && other.avatar === partner.avatar);
-            if (duplicate) button.textContent = Array.from(partner.name)[0].toUpperCase();
-            else button.append(playerAvatar(partner.avatar));
-            button.onclick = () => button.focus({ preventScroll: true });
-            strip.append(button);
+    function markGroup(player, kind, label, action) {
+        const people = playersForDetails(player.id, kind);
+        const strip = document.createElement('button');
+        strip.type = 'button';
+        strip.className = `player-mark ${kind}`;
+        strip.dataset.kind = kind;
+        strip.append(actionIcon(action));
+        if (!people.length) {
+            strip.disabled = true;
+            strip.setAttribute('aria-label', `${t(label)} · 0`);
+            strip.append('0');
+            return strip;
         }
-        if (partners.length > 3) {
-            const more = document.createElement('button');
-            more.className = 'bond-more';
-            more.dataset.action = 'bondDetails';
-            more.textContent = `+${partners.length - 3}`;
-            more.setAttribute('aria-label', t('showBonds', { name: player.name }));
-            bindMarkDetails(more, player.id, 'bonds', 'bonds', partners);
+        strip.setAttribute('aria-label', t('showMarks', { group: t(label), name: player.name, count: people.length }));
+        strip.setAttribute('aria-expanded', 'false');
+        strip.setAttribute('aria-controls', 'markPreview');
+        for (const person of people.slice(0, 3)) {
+            const face = document.createElement('span');
+            face.className = 'mark-person';
+            face.dataset.personId = person.id;
+            const duplicate = state.players.some(other => other.id !== person.id && other.avatar === person.avatar);
+            if (duplicate) face.textContent = Array.from(person.name)[0].toUpperCase();
+            else face.append(playerAvatar(person.avatar));
+            strip.append(face);
+        }
+        if (people.length > 3) {
+            const more = document.createElement('span');
+            more.className = 'mark-more';
+            more.textContent = `+${people.length - 3}`;
             strip.append(more);
         }
+        const show = () => {
+            clearTimeout(hideTimer);
+            activeMark = { id: player.id, kind, label };
+            refreshMark();
+        };
+        strip.onpointerenter = event => { if (event.pointerType === 'mouse') show(); };
+        strip.onpointerleave = event => {
+            if (event.pointerType === 'mouse' && strip.getAttribute('aria-expanded') === 'true') delayHide();
+        };
+        strip.onfocus = () => { if (!restoringFocus) show(); };
+        strip.onblur = event => {
+            if (!restoringFocus && !preview.contains(event.relatedTarget) && strip.getAttribute('aria-expanded') === 'true') delayHide();
+        };
+        strip.onclick = show;
         return strip;
     }
 
-    function highlightPartner() {
-        const preview = playerList.querySelector('.bond-partner:hover') || playerList.querySelector('.bond-partner:focus');
-        const id = preview?.dataset.partnerId;
+    function hideMark() {
+        clearTimeout(hideTimer);
+        activeMark = null;
+        playerList.querySelector('[aria-expanded="true"]')?.setAttribute('aria-expanded', 'false');
+        preview.hidePopover();
+    }
+
+    function delayHide() {
+        clearTimeout(hideTimer);
+        hideTimer = setTimeout(hideMark, 180);
+    }
+
+    function refreshMark() {
+        const { id, kind, label } = activeMark;
+        const target = playerList.querySelector(`[data-player-id="${id}"] [data-kind="${kind}"]:enabled`);
+        if (!target || state.phase !== 'playing') return hideMark();
+        const player = state.players.find(p => p.id === id);
+        playerList.querySelector('[aria-expanded="true"]')?.setAttribute('aria-expanded', 'false');
+        target.setAttribute('aria-expanded', 'true');
+        preview.className = kind;
+        $('previewHeading').textContent = `${t(label)} · ${player.name}`;
+        $('previewNames').replaceChildren(...markItems(playersForDetails(id, kind)));
+        if (!preview.matches(':popover-open')) preview.showPopover();
+        positionMark();
+    }
+
+    function positionMark() {
+        if (!activeMark) return;
+        const target = playerList.querySelector('.player-mark[aria-expanded="true"]');
+        if (!target) return hideMark();
+        const rect = target.getBoundingClientRect();
+        const panel = $('onlinePanel').getBoundingClientRect();
+        if (rect.bottom < panel.top || rect.top > panel.bottom) return hideMark();
+        // Keep the other two groups reachable when moving between them.
+        const stacked = target.parentElement.clientHeight > rect.height * 2;
+        const right = innerWidth - rect.right > rect.left;
+        const room = right ? innerWidth - rect.right : rect.left;
+        preview.style.maxWidth = `${stacked ? room - 12 : innerWidth - 16}px`;
+        preview.style.maxHeight = `${innerHeight - panel.top - 6}px`;
+        const { width, height } = preview.getBoundingClientRect();
+        let left = rect.left + (rect.width - width) / 2;
+        let top = rect.bottom + 5;
+        if (stacked) {
+            left = right ? rect.right + 5 : rect.left - width - 5;
+            top = rect.top + (rect.height - height) / 2;
+        } else if (top + height > innerHeight - 6) {
+            top = rect.top - height - 5;
+            const card = target.closest('li');
+            const action = card.querySelector(target.classList.contains('vote-mark') ? '[data-action="suspect"]' : '[data-action="vote"]');
+            if (action) {
+                const edge = action.getBoundingClientRect();
+                left = target.classList.contains('vote-mark') ? edge.left - width - 5 : edge.right + 5;
+            }
+        }
+        preview.style.left = `${Math.max(6, Math.min(innerWidth - width - 6, left))}px`;
+        preview.style.top = `${Math.max(panel.top, Math.min(innerHeight - height - 6, top))}px`;
+    }
+    preview.onpointerenter = () => clearTimeout(hideTimer);
+    preview.onpointerleave = event => { if (event.pointerType === 'mouse') delayHide(); };
+    preview.querySelector('button').onclick = hideMark;
+    document.addEventListener('keydown', event => { if (activeMark && event.key === 'Escape') hideMark(); });
+    document.addEventListener('pointerdown', event => {
+        if (activeMark && !preview.contains(event.target) && !event.target.closest('.player-mark:enabled')) hideMark();
+    }, true);
+    $('onlinePanel').addEventListener('scroll', positionMark, { passive: true });
+    window.addEventListener('resize', positionMark);
+
+    function highlightPerson() {
+        const id = playerList.querySelector('.mark-person:hover')?.dataset.personId;
         for (const card of playerList.children) {
-            card.classList.toggle('bond-highlight', card.dataset.playerId === id);
+            card.classList.toggle('person-highlight', card.dataset.playerId === id);
         }
     }
-    playerList.addEventListener('pointerover', highlightPartner);
-    playerList.addEventListener('pointerout', highlightPartner);
-    playerList.addEventListener('focusin', highlightPartner);
-    playerList.addEventListener('focusout', highlightPartner);
+    playerList.addEventListener('pointerover', highlightPerson);
+    playerList.addEventListener('pointerout', highlightPerson);
 
     function renderResults() {
         const dialog = $('resultsDialog');
