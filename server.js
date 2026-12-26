@@ -52,6 +52,8 @@ function createGameServer({ disconnectGrace = 60000 } = {}) {
     function sendState(room, recipient) {
         // Other cards are sent only when the round ends.
         const { language } = recipient;
+        const offers = room.phase === 'playing' ? room.bondOffers : [];
+        const outgoing = offers.filter(([from]) => from === recipient.id).map(([, to]) => to);
         send(recipient.ws, {
             type: 'state', code: room.code, hostId: room.hostId,
             phase: room.phase, round: room.round, category: room.category, roundCategory: room.roundCategory, language,
@@ -60,9 +62,9 @@ function createGameServer({ disconnectGrace = 60000 } = {}) {
                 ? room.roundPool.map(card => cardText(card, language)) : null,
             playerOrder: room.phase === 'lobby' ? null : room.playerOrder,
             bonds: room.phase === 'playing' ? room.bonds : [],
-            bondOfferTo: room.phase === 'playing' ? room.bondOffers.get(recipient.id) ?? null : null,
-            bondOfferFrom: room.phase === 'playing'
-                ? [...room.bondOffers].find(([, to]) => to === recipient.id)?.[0] ?? null : null,
+            bondOfferTo: outgoing[0] ?? null,
+            bondOfferToIds: outgoing,
+            bondOfferFrom: offers.find(([, to]) => to === recipient.id)?.[0] ?? null,
             players: room.players.map(p => ({
                 id: p.id, name: p.name, avatar: p.avatar, online: !!p.ws,
                 latencyMs: p.ws?.latencyMs ?? null, suspectIds: p.suspectIds, voteId: p.voteId
@@ -266,25 +268,32 @@ function createGameServer({ disconnectGrace = 60000 } = {}) {
                         room.winner = null;
                         room.guess = null;
                         room.bonds = [];
-                        room.bondOffers = new Map();
+                        room.bondOffers = [];
                         room.phase = 'playing'; room.round++; room.notice = ''; break;
                     }
                     case 'offerBond':
+                    case 'removeBond':
                     case 'answerBond': {
                         if (room.phase !== 'playing' || msg.round !== room.round) throw Error('Этот раунд уже завершён.');
                         if (room.guess) throw Error('Сначала оцените ответ импостера.');
                         const other = room.players.find(p => p.id === msg.targetId && p !== player);
                         if (!other) throw Error('Выбери другого игрока.');
-                        if (msg.type === 'offerBond') {
-                            const busy = id => room.bonds.some(pair => pair.includes(id)) ||
-                                room.bondOffers.has(id) || [...room.bondOffers.values()].includes(id);
-                            if (!other.ws || busy(player.id) || busy(other.id)) throw Error('Сейчас бонд недоступен.');
-                            room.bondOffers.set(player.id, other.id);
+                        const matchesPair = pair => pair.includes(player.id) && pair.includes(other.id);
+                        const bond = room.bonds.findIndex(matchesPair);
+                        if (msg.type === 'removeBond') {
+                            if (bond < 0) throw Error('Сейчас бонд недоступен.');
+                            room.bonds.splice(bond, 1);
+                        } else if (msg.type === 'offerBond') {
+                            if (!other.ws || bond >= 0 || room.bondOffers.some(matchesPair)) {
+                                throw Error('Сейчас бонд недоступен.');
+                            }
+                            room.bondOffers.push([player.id, other.id]);
                         } else {
-                            if (typeof msg.accept !== 'boolean' || room.bondOffers.get(other.id) !== player.id) {
+                            const offer = room.bondOffers.findIndex(([from, to]) => from === other.id && to === player.id);
+                            if (typeof msg.accept !== 'boolean' || offer < 0) {
                                 throw Error('Предложение бонда недоступно.');
                             }
-                            room.bondOffers.delete(other.id);
+                            room.bondOffers.splice(offer, 1);
                             if (msg.accept) room.bonds.push([other.id, player.id]);
                         }
                         break;

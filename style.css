@@ -186,9 +186,36 @@ input::placeholder { color: var(--muted); }
     background: url("party-avatars.png") var(--avatar-x, 0%) var(--avatar-y, 0%) / 500% 400% no-repeat;
 }
 .player-meta { color: var(--muted); font-size: .73rem; }
+#roomPanel[data-phase="playing"] .player-board { position: relative; }
+#bondLines {
+    --bond-color: #7844bd;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+}
+:root[data-theme="dark"] #bondLines { --bond-color: #c9a2ff; }
+#roomPanel:not([data-phase="playing"]) #bondLines { display: none; }
+#bondDot circle { fill: var(--bond-color); stroke: var(--control); stroke-width: 1.2; }
+#bondPaths {
+    fill: none;
+    stroke: var(--bond-color);
+    stroke-width: 2;
+    marker-start: url(#bondDot);
+    marker-end: url(#bondDot);
+}
+#bondPaths path { opacity: .55; }
+#bondPaths .mine { opacity: .85; stroke-width: 2.3; }
+#bondPaths .highlight { opacity: 1; stroke-width: 2.8; }
+#bondPaths:where(:has(path:nth-child(9))) path:not(.mine, .highlight) { opacity: .22; stroke-width: 1.4; }
+#bondPaths:has(.highlight) path:not(.highlight) { opacity: .1; }
+@media (prefers-reduced-motion: no-preference) {
+    #bondLines path { transition: opacity .15s, stroke-width .15s; }
+}
 #roomPanel[data-phase="playing"] .room-players {
     --card-gap: clamp(.45rem, 1vw, .9rem);
-    gap: var(--card-gap);
+    gap: 1.65rem var(--card-gap);
     grid-template-columns: repeat(var(--player-columns, 4), minmax(0, 1fr));
 }
 #roomPanel[data-phase="playing"] .room-players li {
@@ -206,7 +233,7 @@ input::placeholder { color: var(--muted); }
 }
 #roomPanel[data-phase="playing"] .player-identity > .player-avatar {
     grid-row: 2;
-    font-size: min(33cqh, 5.9rem);
+    font-size: min(33cqh, 5.9rem, 100cqw - 4.7rem);
 }
 .round-player-label {
     grid-row: 3;
@@ -250,33 +277,31 @@ input::placeholder { color: var(--muted); }
     color: white;
 }
 .round-card-action[data-action="offerBond"] {
-    top: .32rem;
-    inset-inline-end: .32rem;
-    transform: none;
-    color: #46286d;
-    background: #ead8ff;
-    border-color: #b18acf;
-}
-.round-card-action[data-action="offerBond"][aria-pressed="true"] { background: #d4adff; }
-.bond-badge {
-    position: absolute;
-    inset: .32rem auto auto 50%;
-    translate: -50% 0;
+    top: 16%;
+    left: 50%;
+    transform: translate(-50%, -50%);
     display: inline-flex;
     align-items: center;
-    gap: .22em;
-    padding: .12em .52em;
-    border: 1px solid currentColor;
-    border-radius: 2rem;
-    background: #ead8ff;
-    color: #46286d;
-    font-size: .82rem;
-    line-height: 1.2;
+    gap: .34rem;
+    padding-inline: .62rem;
+    width: auto;
+    height: clamp(1.85rem, 18cqh, 2.55rem);
+    aspect-ratio: auto;
+    font-size: clamp(.8rem, 8cqh, 1rem);
+    color: var(--ink);
+    background: var(--lavender);
     white-space: nowrap;
 }
-.bond-badge[data-pair="2"] { background: #c7edda; color: #205239; }
-.bond-badge[data-pair="3"] { background: #ffd4e3; color: #792544; }
-.bond-badge[data-pair="4"] { background: #ffdfa8; color: #704510; }
+.round-card-action[data-action="offerBond"].pending {
+    border-style: dashed;
+    opacity: .78;
+}
+.round-card-action[data-action="offerBond"][aria-pressed="true"] {
+    background: var(--violet);
+    color: white;
+    border-color: #b892ef;
+    box-shadow: inset 0 -3px #37186155;
+}
 .bond-decisions { display: flex; flex-wrap: wrap; gap: .55rem; }
 .round-card-action[aria-pressed="true"] {
     border-color: currentColor;
@@ -292,22 +317,21 @@ input::placeholder { color: var(--muted); }
 }
 .round-action-icon::before,
 .round-action-icon::after { content: ""; position: absolute; }
-.round-card-action[data-action="offerBond"] .round-action-icon,
-.bond-badge .round-action-icon { transform: rotate(-35deg); }
-.round-card-action[data-action="offerBond"] .round-action-icon::before,
-.round-card-action[data-action="offerBond"] .round-action-icon::after,
-.bond-badge .round-action-icon::before,
-.bond-badge .round-action-icon::after {
-    top: 29%;
-    width: 56%;
-    height: 43%;
-    border: .11em solid currentColor;
-    border-radius: 1rem;
+.round-card-action[data-action="offerBond"] .round-action-icon {
+    width: 1.35em;
+    color: currentColor;
+    transform: rotate(-40deg);
 }
 .round-card-action[data-action="offerBond"] .round-action-icon::before,
-.bond-badge .round-action-icon::before { left: 0; }
-.round-card-action[data-action="offerBond"] .round-action-icon::after,
-.bond-badge .round-action-icon::after { right: 0; }
+.round-card-action[data-action="offerBond"] .round-action-icon::after {
+    top: 25%;
+    width: 59%;
+    height: 50%;
+    border: .15em solid currentColor;
+    border-radius: 1rem;
+}
+.round-card-action[data-action="offerBond"] .round-action-icon::before { left: 0; }
+.round-card-action[data-action="offerBond"] .round-action-icon::after { right: 0; }
 .round-card-action[data-action="suspect"] .round-action-icon::before {
     inset: 6% auto auto 6%;
     width: 67%;
@@ -574,7 +598,10 @@ button.secret-card[aria-pressed="true"] { background: #ffdf96; color: #2d183d; }
     .site-settings { justify-content: flex-start; }
     #roomPanel[data-phase="lobby"] { grid-template-columns: minmax(0, 1fr); }
     #roomPanel[data-phase="lobby"] .player-board { border: 0; padding-inline-start: 0; }
-    #roomPanel[data-phase="playing"] .room-players { grid-template-columns: repeat(min(2, var(--player-columns, 4)), minmax(0, 1fr)); }
+    #roomPanel[data-phase="playing"] .room-players {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 1rem;
+    }
     #roomPanel[data-phase="playing"] .room-players li { min-height: 9.4rem; }
 }
 @media (max-width: 31rem) {
@@ -762,7 +789,7 @@ body[data-round-phase="playing"] #onlinePanel > .error:not(:empty) { margin-top:
 #roomPanel[data-phase="playing"] .room-actions { justify-content: center; }
 #roomPanel[data-phase="playing"] .room-actions button { min-height: 2.6rem; }
 
-@media (min-width: 62rem) and (min-aspect-ratio: 4/3) {
+@media (min-width: 62rem) and (min-aspect-ratio: 4/3) and (min-height: 36rem) {
     body[data-round-phase="playing"] { min-height: 0; overflow: hidden; }
     body[data-round-phase="playing"] .shell {
         display: flex;
@@ -789,7 +816,7 @@ body[data-round-phase="playing"] #onlinePanel > .error:not(:empty) { margin-top:
     #roomPanel[data-phase="playing"] .room-players {
         flex: 1 1 0;
         min-height: 0;
-        max-height: calc(15rem * var(--player-rows) + var(--card-gap) * (var(--player-rows) - 1));
+        max-height: calc(15rem * var(--player-rows) + 1.65rem * (var(--player-rows) - 1));
         margin-block: auto;
         grid-auto-rows: minmax(0, 1fr);
     }
