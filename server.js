@@ -58,7 +58,7 @@ function createGameServer({ disconnectGrace = 60000 } = {}) {
             type: 'state', code: room.code, hostId: room.hostId,
             phase: room.phase, round: room.round, category: room.category, roundCategory: room.roundCategory, language,
             notice: room.notice, selfId: recipient.id, wordLimit: room.wordLimit ?? null,
-            wordPool: room.phase === 'playing' && recipient.card.role === 'imposter'
+            wordPool: room.phase === 'playing'
                 ? room.roundPool.map(card => cardText(card, language)) : null,
             playerOrder: room.phase === 'lobby' ? null : room.playerOrder,
             bonds: room.phase === 'playing' ? room.bonds : [],

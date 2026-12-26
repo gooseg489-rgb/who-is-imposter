@@ -94,7 +94,7 @@
         bondDialog.close();
         bondPaths.replaceChildren();
         bondCutouts.replaceChildren();
-        renderImposterNotes();
+        renderRoundWords();
         $('results').replaceChildren();
         setConnection(connectionMessage);
         showEntry();
@@ -240,7 +240,7 @@
         const activeTheme = categories.find(category => category.id === state.roundCategory);
         $('activeTheme').classList.toggle('hidden', !activeTheme);
         $('activeTheme').textContent = activeTheme ? t('currentTheme', { theme: themeName(activeTheme, interfaceLanguage) }) : '';
-        renderImposterNotes(activeTheme);
+        renderRoundWords(activeTheme);
         renderPlayers(playing, connected);
         if (playerMarksDialog.open) refreshPlayerMarks();
         renderBondOffer(playing, connected);
@@ -487,7 +487,7 @@
         container.append(badge);
     }
 
-    function renderImposterNotes(theme) {
+    function renderRoundWords(theme) {
         const pool = state?.wordPool;
         $('showRoundWords').hidden = !pool;
         if (!pool) {
@@ -501,6 +501,7 @@
             return;
         }
 
+        const canMark = state.ownCard.role === 'imposter';
         const key = `${state.code}:${state.selfId}:${state.round}:${theme.id}`;
         const newRound = key !== notesKey;
         const language = `${state.language}:${interfaceLanguage}`;
@@ -509,8 +510,12 @@
             notesKey = key;
             wordMarks = {};
             try {
-                const stored = JSON.parse(sessionStorage.getItem(notesStorage));
-                if (stored?.key === key && stored.marks && typeof stored.marks === 'object') wordMarks = stored.marks;
+                if (canMark) {
+                    const stored = JSON.parse(sessionStorage.getItem(notesStorage));
+                    if (stored?.key === key && stored.marks && typeof stored.marks === 'object') wordMarks = stored.marks;
+                } else {
+                    sessionStorage.removeItem(notesStorage);
+                }
             } catch {}
             notesPanel.close();
         }
@@ -523,11 +528,13 @@
         }
         const rows = pool.map((text, index) => {
             const row = document.createElement('li');
-            row.dataset.wordIndex = index;
             const word = document.createElement('span');
             word.className = 'imposter-word';
             word.textContent = text;
             row.append(word);
+            if (!canMark) return row;
+
+            row.dataset.wordIndex = index;
             const actions = [['fit', '✓', 'wordFits'], ['reject', '×', 'wordDoesNotFit']].map(([value, icon, label]) => {
                 const button = document.createElement('button');
                 button.type = 'button';
@@ -558,7 +565,8 @@
             update();
             return row;
         });
-        wordsList.replaceChildren(...rows.sort(compareWords));
+        if (canMark) rows.sort(compareWords);
+        wordsList.replaceChildren(...rows);
         wordsList.scrollTop = top;
     }
 

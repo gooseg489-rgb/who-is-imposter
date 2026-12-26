@@ -108,6 +108,7 @@ test('public suspicions and locked votes reveal private cards after everyone vot
     clients[2].send('vote', { round: 1, targetId: ids[0] });
     for (const c of clients) {
         const s = await c.wait(m => m.phase === 'revealed');
+        assert.equal(s.wordPool, null);
         assert.equal(s.results.length, 3);
         assert.equal(s.results.filter(p => p.role === 'imposter').length, 1);
         assert.deepEqual(s.results.map(p => p.votes), [2, 1, 0]);
@@ -145,6 +146,7 @@ test('reconnect restores only own role; host migration and departure cancel roun
     assert.equal(reconnecting.players[0].latencyMs, null);
     const resumed = await client(); resumed.send('resume', { code, token: session.token });
     const restored = await resumed.wait(m => m.phase === 'playing');
+    assert.deepEqual(restored.wordPool, before.wordPool);
     assert.deepEqual(restored.ownCard, before.ownCard); assert.equal(restored.results, null);
     assert.equal(restored.players[0].voteId, before.players[1].id);
     guest.clear();
@@ -193,6 +195,9 @@ test('players independently see translations of the same secret card', async t =
     const states = await Promise.all(clients.map(c => c.wait(m => m.phase === 'playing')));
     assert.deepEqual(states.map(state => state.language), ['ru', 'en', 'ru']);
     const drinks = categories.find(category => category.id === 'drinks').cards;
+    for (const state of states) {
+        assert.deepEqual(state.wordPool, drinks.map(card => cardText(card, state.language)));
+    }
     const civilians = states.filter(state => state.ownCard.role === 'civilian');
     const card = drinks.find(entry => civilians.every(state => cardText(entry, state.language) === state.ownCard.word));
     assert.ok(card, 'The words must come from the same card in both languages.');
@@ -203,6 +208,7 @@ test('players independently see translations of the same secret card', async t =
     const switched = await clients[index].wait(m => m.phase === 'playing' && m.language === newLanguage);
     assert.equal(switched.round, states[index].round);
     assert.equal(switched.ownCard.word, cardText(card, newLanguage));
+    assert.deepEqual(switched.wordPool, drinks.map(entry => cardText(entry, newLanguage)));
     assert.equal(switched.results, null);
 });
 
@@ -222,7 +228,7 @@ test('each theme uses a single catalog of distinct cards with both translations'
     assert.ok(awkward.cards.some(card => cardText(card, 'ru') === 'Пердануть в лифте'));
 });
 
-test('only the host sets the pool size and the impostor sees that round’s pool', async t => {
+test('only the host sets the pool size and everyone sees the same round pool', async t => {
     const { client } = await setup(t);
     const { clients } = await roomOfThree(client);
     const [host, guest] = clients;
@@ -240,10 +246,12 @@ test('only the host sets the pool size and the impostor sees that round’s pool
         assert.equal(new Set(pool).size, pool.length);
         assert.ok(pool.every(word => catalog.includes(word)));
         for (const civilian of states.filter(state => state.ownCard.role === 'civilian')) {
-            assert.equal(civilian.wordPool, null);
+            assert.deepEqual(civilian.wordPool, pool);
             assert.ok(pool.includes(civilian.ownCard.word));
         }
         host.send('reset');
+        const lobby = await host.wait(m => m.phase === 'lobby' && m.round === round);
+        assert.equal(lobby.wordPool, null);
     }
 });
 
@@ -317,6 +325,7 @@ test('changing the next theme preserves the current round, card and vote', async
     const changed = await host.wait(message => message.category === 'actors');
     assert.equal(changed.round, before.round);
     assert.equal(changed.roundCategory, 'drinks');
+    assert.deepEqual(changed.wordPool, before.wordPool);
     assert.deepEqual(changed.ownCard, before.ownCard);
     assert.equal(changed.players[0].voteId, before.players[1].id);
 
