@@ -1,12 +1,11 @@
 (() => {
     const $ = id => document.getElementById(id);
     const playerList = $('roomPlayers');
-    const bondLines = $('bondLines');
-    const bondPaths = $('bondPaths');
-    const bondCutouts = $('bondCutouts');
     const playerScrollbar = $('playerScrollbar');
     const playerScrollThumb = playerScrollbar.firstElementChild;
     const playerMarksDialog = $('playerMarksDialog');
+    const preview = $('markPreview');
+    let activeMark, hideTimer, restoringFocus = false;
     let inspectedMarks;
     let scrollGrabOffset = 0;
     const guessDialog = $('guessDialog');
@@ -76,6 +75,7 @@
         socket.send(JSON.stringify({ type, ...fields }));
     }
     function clearRoom() {
+        hideMark();
         clearTimeout(copyTimer);
         $('copyFeedback').textContent = '';
         saveSession(null); state = null; cardKey = ''; resultsKey = ''; guessKey = '';
@@ -92,8 +92,6 @@
         guessDialog.close();
         guessReview.close();
         bondDialog.close();
-        bondPaths.replaceChildren();
-        bondCutouts.replaceChildren();
         renderImposterNotes();
         $('results').replaceChildren();
         setConnection(connectionMessage);
@@ -238,10 +236,13 @@
 
         document.querySelector('label[for="onlineCategory"]').textContent = t(inLobby ? 'roundTheme' : 'nextRoundTheme');
         const activeTheme = categories.find(category => category.id === state.roundCategory);
+        const theme = activeTheme && themeName(activeTheme, interfaceLanguage);
+        $('roundTheme').textContent = playing && theme ? t('roundThemeSummary', { theme }) : '';
         $('activeTheme').classList.toggle('hidden', !activeTheme);
-        $('activeTheme').textContent = activeTheme ? t('currentTheme', { theme: themeName(activeTheme, interfaceLanguage) }) : '';
+        $('activeTheme').textContent = theme ? t('currentTheme', { theme }) : '';
         renderImposterNotes(activeTheme);
         renderPlayers(playing, connected);
+        if (activeMark) refreshMark();
         if (playerMarksDialog.open) refreshPlayerMarks();
         renderBondOffer(playing, connected);
         renderGuess(playing, connected);
@@ -442,25 +443,33 @@
         for (const refresh of avatarChoosers) refresh();
     }
 
-    function playersWhoMarked(id, kind) {
+    function playersForDetails(id, kind) {
         if (state.phase === 'revealed') {
-            return state.results.find(player => player.id === id)?.voters ?? [];
+            return kind === 'vote-mark' ? state.results.find(player => player.id === id)?.voters ?? [] : [];
         }
-        return state.players.filter(player => kind === 'vote-mark' ? player.voteId === id : player.suspectIds.includes(id));
+        return state.players.filter(player => {
+            if (kind === 'vote-mark') return player.voteId === id;
+            if (kind === 'suspect-mark') return player.suspectIds.includes(id);
+            return player.id !== id && state.bonds.some(pair => pair.includes(id) && pair.includes(player.id));
+        }).sort((a, b) => state.playerOrder.indexOf(a.id) - state.playerOrder.indexOf(b.id));
+    }
+
+    function markItems(players) {
+        return players.map(player => {
+            const item = document.createElement('li');
+            item.append(playerAvatar(player.avatar), player.name);
+            return item;
+        });
     }
 
     function refreshPlayerMarks() {
         const { id, kind, label } = inspectedMarks;
         const marked = state?.phase !== 'lobby' && state?.players.find(player => player.id === id);
         if (!marked) return playerMarksDialog.close();
-        const players = playersWhoMarked(id, kind);
+        const players = playersForDetails(id, kind);
         if (!players.length) return playerMarksDialog.close();
         $('playerMarksHeading').textContent = `${t(label)} · ${marked.name}`;
-        $('playerMarkNames').replaceChildren(...players.map(player => {
-            const item = document.createElement('li');
-            item.append(playerAvatar(player.avatar), player.name);
-            return item;
-        }));
+        $('playerMarkNames').replaceChildren(...markItems(players));
     }
 
     function bindMarkDetails(button, id, kind, label, players) {
@@ -473,18 +482,6 @@
             refreshPlayerMarks();
             playerMarksDialog.showModal();
         };
-    }
-
-    function appendMarks(container, id, kind, label) {
-        const players = playersWhoMarked(id, kind);
-        if (!players.length) return;
-        const badge = document.createElement('button');
-        badge.className = `player-mark ${kind}`;
-        bindMarkDetails(badge, id, kind, label, players);
-        const count = document.createElement('strong');
-        count.textContent = players.length;
-        badge.append(`${t(label)} `, count);
-        container.append(badge);
     }
 
     function renderImposterNotes(theme) {
@@ -615,6 +612,14 @@
         if (!bondDialog.open) bondDialog.showModal();
     }
 
+    function actionIcon(type) {
+        if (type === 'offerBond') return $('bondIcon').content.cloneNode(true);
+        const icon = document.createElement('span');
+        icon.className = `round-action-icon ${type}-icon`;
+        icon.setAttribute('aria-hidden', 'true');
+        return icon;
+    }
+
     function cardAction(type, target, self, connected) {
         const voting = type === 'vote';
         const bonding = type === 'offerBond';
@@ -635,11 +640,7 @@
             button.disabled ||= pending || (!bonded && !target.online);
             button.classList.toggle('pending', pending);
         }
-        const icon = document.createElement('span');
-        icon.className = 'round-action-icon';
-        icon.setAttribute('aria-hidden', 'true');
-        button.append(icon);
-        if (bonding) button.append(t(pending ? 'bondWaiting' : 'bond'));
+        button.append(actionIcon(type));
         button.onclick = () => {
             if (voting) {
                 for (const vote of playerList.querySelectorAll('[data-action="vote"]')) vote.disabled = true;
@@ -682,9 +683,11 @@
         const focus = document.activeElement;
         const rowId = list.contains(focus) ? focus.closest('li')?.dataset.playerId : null;
         const focusedAction = focus.dataset.action;
+        const focusedGroup = focus.dataset.kind;
         const self = state.players.find(player => player.id === state.selfId);
         const playersById = new Map(state.players.map(player => [player.id, player]));
         const displayPlayers = state.playerOrder?.map(id => playersById.get(id)).filter(Boolean) ?? state.players;
+        restoringFocus = Boolean(rowId);
         list.replaceChildren(...displayPlayers.map(player => {
             const li = document.createElement('li');
             li.dataset.playerId = player.id;
@@ -697,7 +700,7 @@
                 name.textContent = player.name;
                 name.title = player.name;
                 identity.append(playerAvatar(player.avatar), name);
-                const voters = playersWhoMarked(player.id, 'vote-mark');
+                const voters = playersForDetails(player.id, 'vote-mark');
                 const total = document.createElement(voters.length ? 'button' : 'span');
                 total.className = 'result-player-votes';
                 total.textContent = t('voteCount', { count: voters.length });
@@ -737,119 +740,159 @@
             }
             li.append(identity);
             if (playing && player.id !== self.id) {
-                li.append(cardAction('suspect', player, self, connected), cardAction('vote', player, self, connected),
-                    cardAction('offerBond', player, self, connected));
+                li.append(cardAction('offerBond', player, self, connected), cardAction('suspect', player, self, connected),
+                    cardAction('vote', player, self, connected));
             }
             if (playing) {
-                const partners = state.bonds.filter(pair => pair.includes(player.id))
-                    .map(pair => playersById.get(pair.find(id => id !== player.id)).name);
-                if (partners.length) {
-                    identity.title = t('bondPartner', { name: partners.join(', ') });
-                    li.setAttribute('aria-label', `${name.textContent}. ${identity.title}`);
-                }
+                li.classList.toggle('my-suspicion', self.suspectIds.includes(player.id));
+                li.classList.toggle('my-vote', self.voteId === player.id);
+                const details = document.createElement('div');
+                details.className = 'player-details';
+                details.append(
+                    markGroup(player, 'vote-mark', 'voteMarks', 'vote'),
+                    markGroup(player, 'suspect-mark', 'suspicionMarks', 'suspect'),
+                    markGroup(player, 'bonds', 'bonds', 'offerBond')
+                );
+                li.append(details);
             }
-            li.classList.toggle('my-suspicion', self.suspectIds.includes(player.id));
-            li.classList.toggle('my-vote', self.voteId === player.id);
-            const marks = document.createElement('div');
-            marks.className = 'player-marks';
-            appendMarks(marks, player.id, 'suspect-mark', 'suspicionMarks');
-            appendMarks(marks, player.id, 'vote-mark', 'voteMarks');
-            if (marks.children.length) li.append(marks);
             return li;
         }));
 
         if (!playing) list.scrollTop = scrollTop;
-        drawBonds();
         updatePlayerScrollbar();
         if (rowId) {
             const row = Array.from(list.children).find(el => el.dataset.playerId === rowId);
             const button = focusedAction && row?.querySelector(`[data-action="${focusedAction}"]:enabled`);
-            (button || row)?.focus({ preventScroll: true });
+            const group = focusedGroup && row?.querySelector(`[data-kind="${focusedGroup}"]:enabled`);
+            (button || group || row)?.focus({ preventScroll: true });
         }
+        restoringFocus = false;
+        if (playing) highlightPerson();
     }
 
-    function bondCurve(a, b) {
-        // Orient each pair consistently, regardless of who sent the offer.
-        if (a.y > b.y || (a.y === b.y && a.x > b.x)) [a, b] = [b, a];
-        const dx = b.x - a.x, dy = b.y - a.y;
-        const { width, height } = a;
-        const midX = (a.x + b.x) / 2, midY = (a.y + b.y) / 2;
-
-        // Aligned neighbours connect just below the faces or across the row gap.
-        if (!dy) {
-            const x = .34 * width;
-            const y = a.y + height * (.12 + .045 * dx / width);
-            const bend = Math.min((dx - 2 * x) * .22, height * .1 * dx / width);
-            return `M${a.x + x} ${y} Q${midX} ${y + bend} ${b.x - x} ${y}`;
+    function markGroup(player, kind, label, action) {
+        const people = playersForDetails(player.id, kind);
+        const strip = document.createElement('button');
+        strip.type = 'button';
+        strip.className = `player-mark ${kind}`;
+        strip.dataset.kind = kind;
+        strip.append(actionIcon(action));
+        if (!people.length) {
+            strip.disabled = true;
+            strip.setAttribute('aria-label', `${t(label)} · 0`);
+            strip.append('0');
+            return strip;
         }
-        if (!dx) {
-            const adjacent = dy < height * 1.5;
-            const side = a.x < width ? -1 : 1;
-            const x = adjacent ? a.x : a.x + side * width * (.27 + .035 * dy / height);
-            const inset = height * (adjacent ? .47 : .31);
-            const bend = Math.min(width * .15, (dy - 2 * inset) * .34);
-            return `M${x} ${a.y + inset} Q${x + side * bend} ${midY} ${x} ${b.y - inset}`;
+        strip.setAttribute('aria-label', t('showMarks', { group: t(label), name: player.name, count: people.length }));
+        strip.setAttribute('aria-expanded', 'false');
+        strip.setAttribute('aria-controls', 'markPreview');
+        for (const person of people.slice(0, 3)) {
+            const face = document.createElement('span');
+            face.className = 'mark-person';
+            face.dataset.personId = person.id;
+            const duplicate = state.players.some(other => other.id !== person.id && other.avatar === person.avatar);
+            if (duplicate) face.textContent = Array.from(person.name)[0].toUpperCase();
+            else face.append(playerAvatar(person.avatar));
+            strip.append(face);
         }
-
-        // Fan out diagonal anchors on the facing corners of the two cards.
-        const slope = Math.abs(dx) / width - dy / height;
-        const reach = Math.max(.26 * width, 54) + .05 * width * slope;
-        const x = Math.sign(dx) * Math.min(.4 * width, reach);
-        const startY = a.y + height * (.37 - .025 * slope);
-        const endY = b.y - height * (.32 + .045 * slope);
-        const bend = Math.min(.22, 42 / Math.hypot(dx, dy));
-        const controlY = midY + (slope > .5 ? 13 : -bend * dx);
-        return `M${a.x + x} ${startY} Q${midX + bend * dy} ${controlY} ${b.x - x} ${endY}`;
+        if (people.length > 3) {
+            const more = document.createElement('span');
+            more.className = 'mark-more';
+            more.textContent = `+${people.length - 3}`;
+            strip.append(more);
+        }
+        const show = () => {
+            clearTimeout(hideTimer);
+            activeMark = { id: player.id, kind, label };
+            refreshMark();
+        };
+        strip.onpointerenter = event => { if (event.pointerType === 'mouse') show(); };
+        strip.onpointerleave = event => {
+            if (event.pointerType === 'mouse' && strip.getAttribute('aria-expanded') === 'true') delayHide();
+        };
+        strip.onfocus = () => { if (!restoringFocus) show(); };
+        strip.onblur = event => {
+            if (!restoringFocus && !preview.contains(event.relatedTarget) && strip.getAttribute('aria-expanded') === 'true') delayHide();
+        };
+        strip.onclick = show;
+        return strip;
     }
 
-    function drawBonds() {
-        bondPaths.replaceChildren();
-        bondCutouts.replaceChildren();
-        if (!state?.bonds.length || !playerList.clientWidth) return;
-        const bounds = bondLines.getBoundingClientRect();
-        const cards = new Map();
+    function hideMark() {
+        clearTimeout(hideTimer);
+        activeMark = null;
+        playerList.querySelector('[aria-expanded="true"]')?.setAttribute('aria-expanded', 'false');
+        preview.hidePopover();
+    }
+
+    function delayHide() {
+        clearTimeout(hideTimer);
+        hideTimer = setTimeout(hideMark, 180);
+    }
+
+    function refreshMark() {
+        const { id, kind, label } = activeMark;
+        const target = playerList.querySelector(`[data-player-id="${id}"] [data-kind="${kind}"]:enabled`);
+        if (!target || state.phase !== 'playing') return hideMark();
+        const player = state.players.find(p => p.id === id);
+        playerList.querySelector('[aria-expanded="true"]')?.setAttribute('aria-expanded', 'false');
+        target.setAttribute('aria-expanded', 'true');
+        preview.className = kind;
+        $('previewHeading').textContent = `${t(label)} · ${player.name}`;
+        $('previewNames').replaceChildren(...markItems(playersForDetails(id, kind)));
+        if (!preview.matches(':popover-open')) preview.showPopover();
+        positionMark();
+    }
+
+    function positionMark() {
+        if (!activeMark) return;
+        const target = playerList.querySelector('.player-mark[aria-expanded="true"]');
+        if (!target) return hideMark();
+        const rect = target.getBoundingClientRect();
+        const panel = $('onlinePanel').getBoundingClientRect();
+        if (rect.bottom < panel.top || rect.top > panel.bottom) return hideMark();
+        // Keep the other two groups reachable when moving between them.
+        const stacked = target.parentElement.clientHeight > rect.height * 2;
+        const right = innerWidth - rect.right > rect.left;
+        const room = right ? innerWidth - rect.right : rect.left;
+        preview.style.maxWidth = `${stacked ? room - 12 : innerWidth - 16}px`;
+        preview.style.maxHeight = `${innerHeight - panel.top - 6}px`;
+        const { width, height } = preview.getBoundingClientRect();
+        let left = rect.left + (rect.width - width) / 2;
+        let top = rect.bottom + 5;
+        if (stacked) {
+            left = right ? rect.right + 5 : rect.left - width - 5;
+            top = rect.top + (rect.height - height) / 2;
+        } else if (top + height > innerHeight - 6) {
+            top = rect.top - height - 5;
+            const card = target.closest('li');
+            const action = card.querySelector(target.classList.contains('vote-mark') ? '[data-action="suspect"]' : '[data-action="vote"]');
+            if (action) {
+                const edge = action.getBoundingClientRect();
+                left = target.classList.contains('vote-mark') ? edge.left - width - 5 : edge.right + 5;
+            }
+        }
+        preview.style.left = `${Math.max(6, Math.min(innerWidth - width - 6, left))}px`;
+        preview.style.top = `${Math.max(panel.top, Math.min(innerHeight - height - 6, top))}px`;
+    }
+    preview.onpointerenter = () => clearTimeout(hideTimer);
+    preview.onpointerleave = event => { if (event.pointerType === 'mouse') delayHide(); };
+    preview.querySelector('button').onclick = hideMark;
+    document.addEventListener('keydown', event => { if (activeMark && event.key === 'Escape') hideMark(); });
+    document.addEventListener('pointerdown', event => {
+        if (activeMark && !preview.contains(event.target) && !event.target.closest('.player-mark:enabled')) hideMark();
+    }, true);
+    $('onlinePanel').addEventListener('scroll', positionMark, { passive: true });
+    window.addEventListener('resize', positionMark);
+
+    function highlightPerson() {
+        const id = playerList.querySelector('.mark-person:hover')?.dataset.personId;
         for (const card of playerList.children) {
-            const { left, top, width, height } = card.getBoundingClientRect();
-            cards.set(card.dataset.playerId, {
-                x: left - bounds.left + width / 2, y: top - bounds.top + height / 2, width, height
-            });
-        }
-        // Cut holes in the overlay so even long bonds pass behind the controls and names.
-        const holes = document.createDocumentFragment();
-        for (const item of playerList.querySelectorAll('button, .round-player-label, .player-avatar')) {
-            const rect = item.getBoundingClientRect();
-            const hole = document.createElementNS(bondLines.namespaceURI, 'rect');
-            hole.setAttribute('x', rect.left - bounds.left - 3);
-            hole.setAttribute('y', rect.top - bounds.top - 3);
-            hole.setAttribute('width', rect.width + 6);
-            hole.setAttribute('height', rect.height + 6);
-            hole.setAttribute('rx', 6);
-            holes.append(hole);
-        }
-        bondCutouts.append(holes);
-        for (const pair of state.bonds) {
-            const link = document.createElementNS(bondLines.namespaceURI, 'path');
-            link.dataset.from = pair[0];
-            link.dataset.to = pair[1];
-            link.setAttribute('d', bondCurve(cards.get(pair[0]), cards.get(pair[1])));
-            link.classList.toggle('mine', pair.includes(state.selfId));
-            bondPaths.append(link);
-        }
-        highlightBonds();
-    }
-
-    function highlightBonds() {
-        const card = playerList.querySelector('li:hover') || playerList.querySelector('li:has(:focus-visible)');
-        const id = card?.dataset.playerId;
-        for (const line of bondPaths.children) {
-            line.classList.toggle('highlight', line.dataset.from === id || line.dataset.to === id);
+            card.classList.toggle('person-highlight', card.dataset.playerId === id);
         }
     }
-    playerList.addEventListener('pointerover', highlightBonds);
-    playerList.addEventListener('pointerout', highlightBonds);
-    playerList.addEventListener('pointerleave', highlightBonds);
-    playerList.addEventListener('focusin', highlightBonds);
-    playerList.addEventListener('focusout', highlightBonds);
+    playerList.addEventListener('pointerover', highlightPerson);
+    playerList.addEventListener('pointerout', highlightPerson);
 
     function renderResults() {
         const dialog = $('resultsDialog');
@@ -1005,13 +1048,7 @@
         copyTimer = setTimeout(() => { feedback.textContent = ''; }, 3000);
     };
     playerList.addEventListener('scroll', updatePlayerScrollbar, { passive: true });
-    const boardObserver = new ResizeObserver(() => {
-        updatePlayerScrollbar();
-        drawBonds();
-    });
-    boardObserver.observe(playerList);
-    boardObserver.observe(bondLines);
-    document.fonts.ready.then(drawBonds);
+    new ResizeObserver(updatePlayerScrollbar).observe(playerList);
     playerScrollbar.addEventListener('pointerdown', event => {
         if (!event.isPrimary || event.button !== 0) return;
         const thumb = playerScrollThumb.getBoundingClientRect();

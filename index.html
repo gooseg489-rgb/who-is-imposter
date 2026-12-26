@@ -76,7 +76,10 @@
                     </section>
                 </section>
 
-                <aside id="ownCard" class="private-word" aria-live="polite"></aside>
+                <div class="round-heading">
+                    <p id="roundTheme" class="round-theme"></p>
+                    <aside id="ownCard" class="private-word" aria-live="polite"></aside>
+                </div>
 
                 <section id="onlinePanel" class="surface hidden" aria-label="Игра по сети" data-i18n-label="onlineRegion">
                     <p id="connectionStatus" class="connection" role="status">Подключение…</p>
@@ -151,19 +154,24 @@
                             <p id="roundStatus" class="round-status" role="status"></p>
                         </div>
                         <div id="playerListViewport" class="player-list-viewport">
+                            <template id="bondIcon">
+                                <svg class="bond-icon" viewBox="0 0 40 40" aria-hidden="true" fill="none" stroke="#321d45" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M20 6V2m-6 6-3-3m15 3 3-3" stroke="#ffce53" stroke-width="3"/>
+                                    <g>
+                                        <path fill="#ffb448" d="M2 28l3-7c-1-3 0-6 3-6 0-3 3-5 6-3 3-3 7-1 6 3v9c0 3-2 5-5 6l-3 6C7 36 2 32 2 28Z"/>
+                                        <path d="M8 16v2m6-5v3"/>
+                                        <path fill="#ffdf91" d="M5 23c4-5 9-5 13-1 3 3 0 7-4 5l-3-1"/>
+                                        <path d="M5 28l4 4" stroke="#ffebbc" stroke-width="3"/>
+                                    </g>
+                                    <g transform="translate(40 0) scale(-1 1)">
+                                        <path fill="#fff5e0" d="M2 28l3-7c-1-3 0-6 3-6 0-3 3-5 6-3 3-3 7-1 6 3v9c0 3-2 5-5 6l-3 6C7 36 2 32 2 28Z"/>
+                                        <path d="M8 16v2m6-5v3"/>
+                                        <path fill="#ffccd7" d="M5 23c4-5 9-5 13-1 3 3 0 7-4 5l-3-1"/>
+                                        <path d="M5 28l4 4" stroke="#efbed4" stroke-width="3"/>
+                                    </g>
+                                </svg>
+                            </template>
                             <ul id="roomPlayers" class="room-players" aria-label="Игроки" data-i18n-label="players"></ul>
-                            <svg id="bondLines" aria-hidden="true">
-                                <defs>
-                                    <mask id="bondMask" maskUnits="userSpaceOnUse" x="0" y="0" width="100%" height="100%">
-                                        <rect width="100%" height="100%" fill="white"/>
-                                        <g id="bondCutouts" fill="black"></g>
-                                    </mask>
-                                    <marker id="bondDot" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" refX="5" refY="5">
-                                        <circle cx="5" cy="5" r="3.5"/>
-                                    </marker>
-                                </defs>
-                                <g id="bondPaths" mask="url(#bondMask)"></g>
-                            </svg>
                             <div id="playerScrollbar" class="player-scrollbar" aria-hidden="true" hidden><span></span></div>
                         </div>
                         </section>
@@ -236,6 +244,13 @@
                                 <button id="acceptBond" class="primary" type="button" data-i18n="acceptBond">Согласиться</button>
                             </div>
                         </dialog>
+                        <div id="markPreview" popover="manual" role="region" aria-labelledby="previewHeading">
+                            <header>
+                                <h3 id="previewHeading"></h3>
+                                <button type="button" aria-label="Закрыть" data-i18n-label="close">×</button>
+                            </header>
+                            <ul id="previewNames" class="player-mark-names"></ul>
+                        </div>
                         <dialog id="playerMarksDialog" class="results-dialog player-marks-dialog" aria-labelledby="playerMarksHeading">
                             <header class="results-header">
                                 <h2 id="playerMarksHeading"></h2>
