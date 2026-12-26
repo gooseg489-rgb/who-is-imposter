@@ -16,6 +16,8 @@
     const notesPanel = $('imposterNotes');
     const wordLimitInput = $('wordLimit');
     const wordsList = $('imposterWords');
+    const wordsDrawer = wordsList.parentElement;
+    const guessWordsToggle = $('guessWordsToggle');
     const notesStorage = 'imposter-word-notes';
     let notesKey = '', notesLanguage, wordMarks = {};
     let socket, state, session = null, retryTimer, screen = 'home', cardKey = '', resultsKey = '', guessKey = '';
@@ -1029,8 +1031,21 @@
     };
     function openGuessForm() {
         $('guessError').textContent = '';
+        // Keep a single list with the current pool, sort order and private marks.
+        guessWordsToggle.after(wordsList);
+        wordsList.setAttribute('aria-labelledby', guessWordsToggle.id);
+        $('guessWordsCount').textContent = wordsList.childElementCount;
+        guessWordsToggle.setAttribute('aria-expanded', String(matchMedia('(min-width: 40rem)').matches));
         guessDialog.showModal();
     }
+    guessWordsToggle.onclick = () => {
+        guessWordsToggle.setAttribute('aria-expanded', String(guessWordsToggle.getAttribute('aria-expanded') !== 'true'));
+    };
+    guessDialog.addEventListener('close', () => {
+        if (guessDialog.open) return;
+        wordsDrawer.append(wordsList);
+        wordsList.setAttribute('aria-labelledby', 'imposterNotesHeading');
+    });
     $('openGuess').onclick = $('resumeGuess').onclick = openGuessForm;
     $('guessForm').onsubmit = event => {
         event.preventDefault();

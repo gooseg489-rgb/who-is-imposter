@@ -256,6 +256,10 @@
                                 <p id="guessError" class="error" role="alert"></p>
                                 <button id="submitGuess" class="primary" type="submit" data-i18n="submitGuess">Отправить ответ</button>
                             </form>
+                            <button id="guessWordsToggle" type="button" aria-expanded="false" aria-controls="imposterWords">
+                                <span data-i18n="imposterWords">Слова темы</span>
+                                <span id="guessWordsCount"></span>
+                            </button>
                         </dialog>
                         <dialog id="guessReview" class="results-dialog guess-dialog" aria-labelledby="guessReviewHeading">
                             <header class="results-header">
