@@ -20,6 +20,8 @@ const messages = {
     bondHeading: ['Предложение бонда', 'Bond offer'],
     bondMessage: ['{name} предлагает забондиться.', '{name} wants to bond with you.'],
     bondPartner: ['Бонд с {name}', 'Bonded with {name}'],
+    bonds: ['Бонды', 'Bonds'],
+    showBonds: ['Показать все бонды игрока {name}', 'Show all bonds for {name}'],
     rejectBond: ['Отказаться', 'Decline'],
     acceptBond: ['Согласиться', 'Accept'],
     guessWord: ['Угадать слово', 'Guess the word'],

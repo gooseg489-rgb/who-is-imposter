@@ -186,75 +186,42 @@ input::placeholder { color: var(--muted); }
     background: url("party-avatars.png") var(--avatar-x, 0%) var(--avatar-y, 0%) / 500% 400% no-repeat;
 }
 .player-meta { color: var(--muted); font-size: .73rem; }
-#roomPanel[data-phase="playing"] .player-board { position: relative; }
-#bondLines {
-    --bond-color: #7844bd;
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    pointer-events: none;
-}
-:root[data-theme="dark"] #bondLines { --bond-color: #c9a2ff; }
-#roomPanel:not([data-phase="playing"]) #bondLines { display: none; }
-#bondDot circle { fill: var(--bond-color); stroke: var(--control); stroke-width: 1.2; }
-#bondPaths {
-    fill: none;
-    stroke: var(--bond-color);
-    stroke-width: 2;
-    marker-start: url(#bondDot);
-    marker-end: url(#bondDot);
-}
-#bondPaths path { opacity: .55; }
-#bondPaths .mine { opacity: .85; stroke-width: 2.3; }
-#bondPaths .highlight { opacity: 1; stroke-width: 2.8; }
-#bondPaths:where(:has(path:nth-child(9))) path:not(.mine, .highlight) { opacity: .22; stroke-width: 1.4; }
-#bondPaths:has(.highlight) path:not(.highlight) { opacity: .1; }
-@media (prefers-reduced-motion: no-preference) {
-    #bondLines path { transition: opacity .15s, stroke-width .15s; }
-}
 #roomPanel[data-phase="playing"] .room-players {
     --card-gap: clamp(.45rem, 1vw, .9rem);
-    gap: 1.65rem var(--card-gap);
+    --action-size: clamp(1.85rem, 5dvh, 2.55rem);
+    --face-size: clamp(2.8rem, 9dvh, 4.8rem);
+    gap: var(--card-gap);
     grid-template-columns: repeat(var(--player-columns, 4), minmax(0, 1fr));
 }
 #roomPanel[data-phase="playing"] .room-players li {
-    container-type: size;
+    container-type: inline-size;
     min-height: 10.25rem;
-}
-#roomPanel[data-phase="playing"] .player-identity {
     display: grid;
-    height: 100%;
-    grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr);
-    justify-items: center;
-    text-align: center;
-    gap: 0;
-    padding: 0 .35rem;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    grid-template-rows: minmax(var(--action-size), 1fr) auto auto minmax(min-content, 1fr);
+    place-items: center;
+    row-gap: .24rem;
+    padding: .45rem .32rem;
 }
+#roomPanel[data-phase="playing"] .player-identity { display: contents; }
 #roomPanel[data-phase="playing"] .player-identity > .player-avatar {
-    grid-row: 2;
-    font-size: min(33cqh, 5.9rem, 100cqw - 4.7rem);
+    grid-area: 2 / 2;
+    font-size: min(var(--face-size), 100cqw - 2 * var(--action-size) - .85rem);
 }
 .round-player-label {
-    grid-row: 3;
+    grid-area: 3 / 1 / 4 / -1;
     display: flex;
     max-width: 100%;
     align-items: baseline;
-    align-self: start;
     justify-content: center;
     gap: .3rem;
-    margin-top: .12rem;
     line-height: 1.1;
     white-space: nowrap;
 }
 .round-player-label strong { overflow: hidden; text-overflow: ellipsis; }
 .round-player-label .player-meta { flex-shrink: 0; font-size: .65rem; }
 .round-card-action {
-    position: absolute;
-    z-index: 1;
-    top: 50%;
-    transform: translateY(-50%);
-    width: clamp(1.85rem, 18cqh, 2.55rem);
+    width: var(--action-size);
     aspect-ratio: 1;
     min-height: 0;
     display: grid;
@@ -267,27 +234,29 @@ input::placeholder { color: var(--muted); }
     line-height: 1;
 }
 .round-card-action[data-action="suspect"] {
-    inset-inline-start: max(.32rem, calc(50% - min(16.5cqh, 2.95rem) - 3rem));
+    grid-area: 2 / 1;
+    justify-self: end;
+    margin-inline-end: .4rem;
     background: var(--suspect);
 }
 .round-card-action[data-action="vote"] {
-    inset-inline-end: max(.32rem, calc(50% - min(16.5cqh, 2.95rem) - 3rem));
+    grid-area: 2 / 3;
+    justify-self: start;
+    margin-inline-start: .4rem;
     background: #a43555;
     border-color: #7c2c51;
     color: white;
 }
 .round-card-action[data-action="offerBond"] {
-    top: 16%;
-    left: 50%;
-    transform: translate(-50%, -50%);
+    grid-area: 1 / 1 / 2 / -1;
     display: inline-flex;
     align-items: center;
     gap: .34rem;
     padding-inline: .62rem;
     width: auto;
-    height: clamp(1.85rem, 18cqh, 2.55rem);
+    height: var(--action-size);
     aspect-ratio: auto;
-    font-size: clamp(.8rem, 8cqh, 1rem);
+    font-size: clamp(.8rem, 2dvh, 1rem);
     color: var(--ink);
     background: var(--lavender);
     white-space: nowrap;
@@ -317,21 +286,21 @@ input::placeholder { color: var(--muted); }
 }
 .round-action-icon::before,
 .round-action-icon::after { content: ""; position: absolute; }
-.round-card-action[data-action="offerBond"] .round-action-icon {
+.bond-icon {
     width: 1.35em;
     color: currentColor;
     transform: rotate(-40deg);
 }
-.round-card-action[data-action="offerBond"] .round-action-icon::before,
-.round-card-action[data-action="offerBond"] .round-action-icon::after {
+.bond-icon::before,
+.bond-icon::after {
     top: 25%;
     width: 59%;
     height: 50%;
     border: .15em solid currentColor;
     border-radius: 1rem;
 }
-.round-card-action[data-action="offerBond"] .round-action-icon::before { left: 0; }
-.round-card-action[data-action="offerBond"] .round-action-icon::after { right: 0; }
+.bond-icon::before { left: 0; }
+.bond-icon::after { right: 0; }
 .round-card-action[data-action="suspect"] .round-action-icon::before {
     inset: 6% auto auto 6%;
     width: 67%;
@@ -369,10 +338,84 @@ input::placeholder { color: var(--muted); }
 }
 .room-players li.my-suspicion { border-color: #d68324; }
 .room-players li.my-vote { border-color: var(--red); box-shadow: inset 0 0 0 1px var(--red); }
-.player-marks {
-    position: absolute;
-    inset: auto .3rem .32rem;
+.player-details {
+    grid-area: 4 / 1 / 5 / -1;
+    width: 100%;
+    display: grid;
+    justify-items: center;
+    gap: .28rem;
+    align-self: start;
+    margin-top: min(.42rem, 1dvh);
+}
+.bond-partners {
+    --partner-size: clamp(24px, 10.8cqw, 28px);
+    position: relative;
     display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: clamp(1px, (100cqw - 185px) / 7, 4px);
+    width: 100%;
+    color: var(--muted);
+}
+.bond-partners .bond-icon { font-size: 12px; }
+.bond-partner, .bond-more {
+    display: grid;
+    place-items: center;
+    width: var(--partner-size);
+    aspect-ratio: 1;
+    min-height: 0;
+    flex-shrink: 0;
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: 50%;
+    background: var(--lavender);
+    color: var(--ink);
+    font-size: .73rem;
+}
+.bond-more { display: none; }
+.bond-partner .player-avatar {
+    font-size: min(23px, var(--partner-size) - 4px);
+    pointer-events: none;
+}
+@container (max-width: 189px) {
+    .bond-partners {
+        --partner-size: clamp(24px, 20cqw, 32px);
+        gap: clamp(1px, (100cqw - 110px) / 4, 3px);
+    }
+    .bond-partners .bond-icon { font-size: 10px; }
+    .bond-partner:nth-of-type(n + 4) { display: none; }
+    .bond-more { display: grid; }
+}
+.bond-partner:is(:hover, :focus) { border-color: var(--focus); }
+.bond-partner:focus::after {
+    content: attr(data-name);
+    position: absolute;
+    z-index: 3;
+    left: 50%;
+    top: calc(100% + .26rem);
+    translate: -50% 0;
+    width: max-content;
+    max-width: 100%;
+    padding: .2rem .55rem;
+    border: 1px solid var(--line);
+    border-radius: .6rem;
+    color: white;
+    background: var(--violet-deep);
+    font-size: .78rem;
+    pointer-events: none;
+}
+.room-players li:has(.bond-partner:focus) { z-index: 2; }
+.room-players li.bond-highlight {
+    background: color-mix(in srgb, var(--control), var(--violet) 16%);
+    outline: 2px solid color-mix(in srgb, var(--violet), var(--edge) 52%);
+    outline-offset: 2px;
+}
+@media (prefers-reduced-motion: no-preference) {
+    .room-players li { transition: background-color .16s ease; }
+}
+.player-marks {
+    display: flex;
+    flex-wrap: wrap;
     justify-content: center;
     gap: .25rem;
     pointer-events: none;
@@ -599,10 +642,12 @@ button.secret-card[aria-pressed="true"] { background: #ffdf96; color: #2d183d; }
     #roomPanel[data-phase="lobby"] { grid-template-columns: minmax(0, 1fr); }
     #roomPanel[data-phase="lobby"] .player-board { border: 0; padding-inline-start: 0; }
     #roomPanel[data-phase="playing"] .room-players {
+        --face-size: 2.85rem;
+        --action-size: 1.85rem;
         grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 1rem;
+        gap: .65rem;
     }
-    #roomPanel[data-phase="playing"] .room-players li { min-height: 9.4rem; }
+    #roomPanel[data-phase="playing"] .room-players li { min-height: 9.4rem; padding-inline: .15rem; }
 }
 @media (max-width: 31rem) {
     .menu-icon { min-width: 2.6rem; text-align: center; font-size: 2rem; }
@@ -816,7 +861,7 @@ body[data-round-phase="playing"] #onlinePanel > .error:not(:empty) { margin-top:
     #roomPanel[data-phase="playing"] .room-players {
         flex: 1 1 0;
         min-height: 0;
-        max-height: calc(15rem * var(--player-rows) + 1.65rem * (var(--player-rows) - 1));
+        max-height: calc(15rem * var(--player-rows) + var(--card-gap) * (var(--player-rows) - 1));
         margin-block: auto;
         grid-auto-rows: minmax(0, 1fr);
     }

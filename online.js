@@ -1,9 +1,6 @@
 (() => {
     const $ = id => document.getElementById(id);
     const playerList = $('roomPlayers');
-    const bondLines = $('bondLines');
-    const bondPaths = $('bondPaths');
-    const bondCutouts = $('bondCutouts');
     const playerScrollbar = $('playerScrollbar');
     const playerScrollThumb = playerScrollbar.firstElementChild;
     const playerMarksDialog = $('playerMarksDialog');
@@ -92,8 +89,6 @@
         guessDialog.close();
         guessReview.close();
         bondDialog.close();
-        bondPaths.replaceChildren();
-        bondCutouts.replaceChildren();
         renderImposterNotes();
         $('results').replaceChildren();
         setConnection(connectionMessage);
@@ -442,7 +437,12 @@
         for (const refresh of avatarChoosers) refresh();
     }
 
-    function playersWhoMarked(id, kind) {
+    function playersForDetails(id, kind) {
+        if (kind === 'bonds') {
+            const ids = state.bonds.filter(pair => pair.includes(id)).map(pair => pair.find(other => other !== id));
+            return state.players.filter(player => ids.includes(player.id))
+                .sort((a, b) => state.playerOrder.indexOf(a.id) - state.playerOrder.indexOf(b.id));
+        }
         if (state.phase === 'revealed') {
             return state.results.find(player => player.id === id)?.voters ?? [];
         }
@@ -453,7 +453,7 @@
         const { id, kind, label } = inspectedMarks;
         const marked = state?.phase !== 'lobby' && state?.players.find(player => player.id === id);
         if (!marked) return playerMarksDialog.close();
-        const players = playersWhoMarked(id, kind);
+        const players = playersForDetails(id, kind);
         if (!players.length) return playerMarksDialog.close();
         $('playerMarksHeading').textContent = `${t(label)} · ${marked.name}`;
         $('playerMarkNames').replaceChildren(...players.map(player => {
@@ -476,7 +476,7 @@
     }
 
     function appendMarks(container, id, kind, label) {
-        const players = playersWhoMarked(id, kind);
+        const players = playersForDetails(id, kind);
         if (!players.length) return;
         const badge = document.createElement('button');
         badge.className = `player-mark ${kind}`;
@@ -637,6 +637,7 @@
         }
         const icon = document.createElement('span');
         icon.className = 'round-action-icon';
+        if (bonding) icon.classList.add('bond-icon');
         icon.setAttribute('aria-hidden', 'true');
         button.append(icon);
         if (bonding) button.append(t(pending ? 'bondWaiting' : 'bond'));
@@ -682,6 +683,7 @@
         const focus = document.activeElement;
         const rowId = list.contains(focus) ? focus.closest('li')?.dataset.playerId : null;
         const focusedAction = focus.dataset.action;
+        const focusedPartner = focus.dataset.partnerId;
         const self = state.players.find(player => player.id === state.selfId);
         const playersById = new Map(state.players.map(player => [player.id, player]));
         const displayPlayers = state.playerOrder?.map(id => playersById.get(id)).filter(Boolean) ?? state.players;
@@ -697,7 +699,7 @@
                 name.textContent = player.name;
                 name.title = player.name;
                 identity.append(playerAvatar(player.avatar), name);
-                const voters = playersWhoMarked(player.id, 'vote-mark');
+                const voters = playersForDetails(player.id, 'vote-mark');
                 const total = document.createElement(voters.length ? 'button' : 'span');
                 total.className = 'result-player-votes';
                 total.textContent = t('voteCount', { count: voters.length });
@@ -740,13 +742,11 @@
                 li.append(cardAction('suspect', player, self, connected), cardAction('vote', player, self, connected),
                     cardAction('offerBond', player, self, connected));
             }
-            if (playing) {
-                const partners = state.bonds.filter(pair => pair.includes(player.id))
-                    .map(pair => playersById.get(pair.find(id => id !== player.id)).name);
-                if (partners.length) {
-                    identity.title = t('bondPartner', { name: partners.join(', ') });
-                    li.setAttribute('aria-label', `${name.textContent}. ${identity.title}`);
-                }
+            const details = document.createElement('div');
+            details.className = 'player-details';
+            if (playing && state.bonds.length) {
+                const partners = playersForDetails(player.id, 'bonds');
+                if (partners.length) details.append(bondPartners(player, partners));
             }
             li.classList.toggle('my-suspicion', self.suspectIds.includes(player.id));
             li.classList.toggle('my-vote', self.voteId === player.id);
@@ -754,102 +754,65 @@
             marks.className = 'player-marks';
             appendMarks(marks, player.id, 'suspect-mark', 'suspicionMarks');
             appendMarks(marks, player.id, 'vote-mark', 'voteMarks');
-            if (marks.children.length) li.append(marks);
+            if (marks.children.length) details.append(marks);
+            if (details.children.length) li.append(details);
             return li;
         }));
 
         if (!playing) list.scrollTop = scrollTop;
-        drawBonds();
         updatePlayerScrollbar();
         if (rowId) {
             const row = Array.from(list.children).find(el => el.dataset.playerId === rowId);
             const button = focusedAction && row?.querySelector(`[data-action="${focusedAction}"]:enabled`);
-            (button || row)?.focus({ preventScroll: true });
+            const partner = focusedPartner && row?.querySelector(`[data-partner-id="${focusedPartner}"]`);
+            (button || partner || row)?.focus({ preventScroll: true });
         }
+        if (playing) highlightPartner();
     }
 
-    function bondCurve(a, b) {
-        // Orient each pair consistently, regardless of who sent the offer.
-        if (a.y > b.y || (a.y === b.y && a.x > b.x)) [a, b] = [b, a];
-        const dx = b.x - a.x, dy = b.y - a.y;
-        const { width, height } = a;
-        const midX = (a.x + b.x) / 2, midY = (a.y + b.y) / 2;
-
-        // Aligned neighbours connect just below the faces or across the row gap.
-        if (!dy) {
-            const x = .34 * width;
-            const y = a.y + height * (.12 + .045 * dx / width);
-            const bend = Math.min((dx - 2 * x) * .22, height * .1 * dx / width);
-            return `M${a.x + x} ${y} Q${midX} ${y + bend} ${b.x - x} ${y}`;
+    function bondPartners(player, partners) {
+        const strip = document.createElement('div');
+        strip.className = 'bond-partners';
+        const chain = document.createElement('span');
+        chain.className = 'round-action-icon bond-icon';
+        chain.setAttribute('aria-hidden', 'true');
+        strip.append(chain);
+        for (const partner of partners) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'bond-partner';
+            button.dataset.partnerId = partner.id;
+            button.dataset.name = partner.name;
+            button.setAttribute('aria-label', t('bondPartner', { name: partner.name }));
+            const duplicate = state.players.some(other => other.id !== partner.id && other.avatar === partner.avatar);
+            if (duplicate) button.textContent = Array.from(partner.name)[0].toUpperCase();
+            else button.append(playerAvatar(partner.avatar));
+            button.onclick = () => button.focus({ preventScroll: true });
+            strip.append(button);
         }
-        if (!dx) {
-            const adjacent = dy < height * 1.5;
-            const side = a.x < width ? -1 : 1;
-            const x = adjacent ? a.x : a.x + side * width * (.27 + .035 * dy / height);
-            const inset = height * (adjacent ? .47 : .31);
-            const bend = Math.min(width * .15, (dy - 2 * inset) * .34);
-            return `M${x} ${a.y + inset} Q${x + side * bend} ${midY} ${x} ${b.y - inset}`;
+        if (partners.length > 3) {
+            const more = document.createElement('button');
+            more.className = 'bond-more';
+            more.dataset.action = 'bondDetails';
+            more.textContent = `+${partners.length - 3}`;
+            more.setAttribute('aria-label', t('showBonds', { name: player.name }));
+            bindMarkDetails(more, player.id, 'bonds', 'bonds', partners);
+            strip.append(more);
         }
-
-        // Fan out diagonal anchors on the facing corners of the two cards.
-        const slope = Math.abs(dx) / width - dy / height;
-        const reach = Math.max(.26 * width, 54) + .05 * width * slope;
-        const x = Math.sign(dx) * Math.min(.4 * width, reach);
-        const startY = a.y + height * (.37 - .025 * slope);
-        const endY = b.y - height * (.32 + .045 * slope);
-        const bend = Math.min(.22, 42 / Math.hypot(dx, dy));
-        const controlY = midY + (slope > .5 ? 13 : -bend * dx);
-        return `M${a.x + x} ${startY} Q${midX + bend * dy} ${controlY} ${b.x - x} ${endY}`;
+        return strip;
     }
 
-    function drawBonds() {
-        bondPaths.replaceChildren();
-        bondCutouts.replaceChildren();
-        if (!state?.bonds.length || !playerList.clientWidth) return;
-        const bounds = bondLines.getBoundingClientRect();
-        const cards = new Map();
+    function highlightPartner() {
+        const preview = playerList.querySelector('.bond-partner:hover') || playerList.querySelector('.bond-partner:focus');
+        const id = preview?.dataset.partnerId;
         for (const card of playerList.children) {
-            const { left, top, width, height } = card.getBoundingClientRect();
-            cards.set(card.dataset.playerId, {
-                x: left - bounds.left + width / 2, y: top - bounds.top + height / 2, width, height
-            });
-        }
-        // Cut holes in the overlay so even long bonds pass behind the controls and names.
-        const holes = document.createDocumentFragment();
-        for (const item of playerList.querySelectorAll('button, .round-player-label, .player-avatar')) {
-            const rect = item.getBoundingClientRect();
-            const hole = document.createElementNS(bondLines.namespaceURI, 'rect');
-            hole.setAttribute('x', rect.left - bounds.left - 3);
-            hole.setAttribute('y', rect.top - bounds.top - 3);
-            hole.setAttribute('width', rect.width + 6);
-            hole.setAttribute('height', rect.height + 6);
-            hole.setAttribute('rx', 6);
-            holes.append(hole);
-        }
-        bondCutouts.append(holes);
-        for (const pair of state.bonds) {
-            const link = document.createElementNS(bondLines.namespaceURI, 'path');
-            link.dataset.from = pair[0];
-            link.dataset.to = pair[1];
-            link.setAttribute('d', bondCurve(cards.get(pair[0]), cards.get(pair[1])));
-            link.classList.toggle('mine', pair.includes(state.selfId));
-            bondPaths.append(link);
-        }
-        highlightBonds();
-    }
-
-    function highlightBonds() {
-        const card = playerList.querySelector('li:hover') || playerList.querySelector('li:has(:focus-visible)');
-        const id = card?.dataset.playerId;
-        for (const line of bondPaths.children) {
-            line.classList.toggle('highlight', line.dataset.from === id || line.dataset.to === id);
+            card.classList.toggle('bond-highlight', card.dataset.playerId === id);
         }
     }
-    playerList.addEventListener('pointerover', highlightBonds);
-    playerList.addEventListener('pointerout', highlightBonds);
-    playerList.addEventListener('pointerleave', highlightBonds);
-    playerList.addEventListener('focusin', highlightBonds);
-    playerList.addEventListener('focusout', highlightBonds);
+    playerList.addEventListener('pointerover', highlightPartner);
+    playerList.addEventListener('pointerout', highlightPartner);
+    playerList.addEventListener('focusin', highlightPartner);
+    playerList.addEventListener('focusout', highlightPartner);
 
     function renderResults() {
         const dialog = $('resultsDialog');
@@ -1005,13 +968,7 @@
         copyTimer = setTimeout(() => { feedback.textContent = ''; }, 3000);
     };
     playerList.addEventListener('scroll', updatePlayerScrollbar, { passive: true });
-    const boardObserver = new ResizeObserver(() => {
-        updatePlayerScrollbar();
-        drawBonds();
-    });
-    boardObserver.observe(playerList);
-    boardObserver.observe(bondLines);
-    document.fonts.ready.then(drawBonds);
+    new ResizeObserver(updatePlayerScrollbar).observe(playerList);
     playerScrollbar.addEventListener('pointerdown', event => {
         if (!event.isPrimary || event.button !== 0) return;
         const thumb = playerScrollThumb.getBoundingClientRect();
