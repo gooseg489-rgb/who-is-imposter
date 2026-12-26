@@ -10,7 +10,9 @@
     let scrollGrabOffset = 0;
     const guessDialog = $('guessDialog');
     const guessReview = $('guessReview');
+    let countdownTimer, countdownEnd;
     const bondDialog = $('bondDialog');
+    const leaveDialog = $('leaveDialog');
     const notesPanel = $('imposterNotes');
     const wordLimitInput = $('wordLimit');
     const wordsList = $('imposterWords');
@@ -75,6 +77,7 @@
         socket.send(JSON.stringify({ type, ...fields }));
     }
     function clearRoom() {
+        renderCountdown(false);
         hideMark();
         clearTimeout(copyTimer);
         $('copyFeedback').textContent = '';
@@ -88,6 +91,7 @@
         $('backHome').classList.remove('hidden');
         $('ownCard').replaceChildren();
         $('resultsDialog').close();
+        leaveDialog.close();
         playerMarksDialog.close();
         guessDialog.close();
         guessReview.close();
@@ -131,6 +135,12 @@
                         if (avatars.includes(self.avatar)) chooseAvatar(self.avatar);
                     }
                 }
+                if (state?.phase !== msg.phase) leaveDialog.close();
+                if (msg.majority) {
+                    // Measure remaining time against the server clock, even after a reload.
+                    const end = performance.now() + (msg.majority.deadline - msg.majority.serverNow);
+                    countdownEnd = state?.majority?.deadline === msg.majority.deadline ? Math.min(countdownEnd, end) : end;
+                }
                 state = msg;
                 render();
             }
@@ -155,6 +165,7 @@
         connection.onclose = () => {
             if (socket !== connection || !isOnline()) return;
             setConnection('disconnected');
+            leaveDialog.close();
             watchedCode = null;
             takenAvatars = new Set();
             refreshAvatarChoosers();
@@ -246,6 +257,7 @@
         if (playerMarksDialog.open) refreshPlayerMarks();
         renderBondOffer(playing, connected);
         renderGuess(playing, connected);
+        renderCountdown(playing && connected && state.majority);
         $('startRound').classList.toggle('hidden', !host || !inLobby);
         $('startRound').disabled = !connected || state.players.length < 3 || state.players.some(p => !p.online);
         $('resetRound').classList.toggle('hidden', !host || !playing);
@@ -572,6 +584,25 @@
         });
         wordsList.replaceChildren(...rows.sort(compareWords));
         wordsList.scrollTop = top;
+    }
+
+    function renderCountdown(active) {
+        clearTimeout(countdownTimer);
+        const banner = $('roundCountdown');
+        const review = $('guessCountdown');
+        banner.hidden = !active;
+        review.hidden = !active || !state.guess;
+        if (!active) return;
+
+        function tick() {
+            const remaining = Math.max(0, countdownEnd - performance.now());
+            const seconds = Math.ceil(remaining / 1000);
+            const value = t('majoritySeconds', { seconds });
+            banner.querySelector('strong').textContent = value;
+            review.querySelector('strong').textContent = value;
+            if (seconds) countdownTimer = setTimeout(tick, Math.ceil(remaining - (seconds - 1) * 1000));
+        }
+        tick();
     }
 
     function renderGuess(playing, connected) {
@@ -1045,7 +1076,12 @@
     $('resultsDialog').addEventListener('close', () => {
         if (!$('showResults').classList.contains('hidden') && state?.results) $('showResults').focus();
     });
-    $('leaveRoom').onclick = () => send('leave');
+    $('leaveRoom').onclick = () => leaveDialog.showModal();
+    $('confirmLeave').onclick = () => {
+        if (!leaveDialog.open) return;
+        leaveDialog.close();
+        send('leave');
+    };
     $('copyInvite').onclick = async () => {
         const code = state?.code;
         if (!code) return;

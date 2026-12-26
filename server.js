@@ -6,7 +6,9 @@ const { randomBytes, randomInt, randomUUID } = require('node:crypto');
 const { WebSocketServer, WebSocket } = require('ws');
 const { categories, cardText, avatars, shuffleRoundOrder } = require('./data');
 
-function createGameServer({ disconnectGrace = 60000 } = {}) {
+const MAJORITY_MS = 10_000;
+
+function createGameServer({ disconnectGrace = 60000, majorityClock = { now: Date.now, setTimeout, clearTimeout } } = {}) {
     const rooms = new Map();
     const avatarWatchers = new Map();
     const files = { '/': ['index.html', 'text/html'], '/index.html': ['index.html', 'text/html'],
@@ -71,6 +73,7 @@ function createGameServer({ disconnectGrace = 60000 } = {}) {
                 latencyMs: p.ws?.latencyMs ?? null, suspectIds: p.suspectIds, voteId: p.voteId
             })),
             ownCard: room.phase === 'lobby' ? null : visibleCard(recipient.card, language),
+            majority: room.majority ? { deadline: room.majority.deadline, serverNow: majorityClock.now() } : null,
             guess: room.guess ? {
                 text: room.guess.text,
                 reviewed: room.guess.decisions.size,
@@ -104,7 +107,57 @@ function createGameServer({ disconnectGrace = 60000 } = {}) {
         player.voteId = null;
     }
 
+    function clearMajority(room) {
+        if (room.majority) majorityClock.clearTimeout(room.majority.timer);
+        room.majority = null;
+    }
+
+    function updateBallot(room) {
+        // A disconnected player keeps their seat and vote until the reconnect grace period ends.
+        let leader = null;
+        if (room.guess) {
+            const { decisions, total } = room.guess;
+            const yes = [...decisions.values()].filter(Boolean).length;
+            const no = decisions.size - yes;
+            if (decisions.size === total) return finishRound(room, yes > no ? 'imposter' : 'players');
+            if (yes > total / 2) leader = 'imposter';
+            if (no > total / 2) leader = 'players';
+        } else {
+            if (room.players.every(p => p.voteId !== null)) return finishRound(room);
+            const votes = new Map();
+            for (const { voteId } of room.players) {
+                if (!voteId) continue;
+                const count = (votes.get(voteId) ?? 0) + 1;
+                votes.set(voteId, count);
+                if (count > room.players.length / 2) leader = voteId;
+            }
+        }
+
+        if (!leader) return clearMajority(room);
+        const now = majorityClock.now();
+        const active = room.majority;
+        if (active && active.leader === leader && active.guess === room.guess) {
+            if (now >= active.deadline) finishRound(room, room.guess ? leader : null);
+            return;
+        }
+        clearMajority(room);
+        const ballot = { round: room.round, guess: room.guess, leader, deadline: now + MAJORITY_MS };
+        room.majority = ballot;
+        function expire() {
+            if (room.majority !== ballot || room.phase !== 'playing' || room.round !== ballot.round || room.guess !== ballot.guess) return;
+            const remaining = ballot.deadline - majorityClock.now();
+            if (remaining > 0) {
+                ballot.timer = majorityClock.setTimeout(expire, remaining);
+                return;
+            }
+            updateBallot(room);
+            broadcast(room);
+        }
+        ballot.timer = majorityClock.setTimeout(expire, MAJORITY_MS);
+    }
+
     function finishRound(room, guessWinner = null) {
+        clearMajority(room);
         const votersByTarget = new Map();
         for (const { voteId, name, avatar } of room.players) {
             if (voteId === null) continue;
@@ -122,6 +175,7 @@ function createGameServer({ disconnectGrace = 60000 } = {}) {
     }
 
     function remove(room, player) {
+        clearMajority(room);
         clearTimeout(player.timer);
         room.players = room.players.filter(p => p !== player);
         if (!room.players.length) {
@@ -230,6 +284,12 @@ function createGameServer({ disconnectGrace = 60000 } = {}) {
                     send(ws, { type: 'left' }); return;
                 }
                 if (['category', 'wordLimit', 'start', 'reset'].includes(msg.type) && room.hostId !== player.id) throw Error('Это действие доступно только хосту.');
+                // A socket message can run before an already due timeout in the same event-loop turn.
+                if (room.majority && majorityClock.now() >= room.majority.deadline && ['vote', 'guess', 'judgeGuess'].includes(msg.type)) {
+                    updateBallot(room);
+                    broadcast(room);
+                    return;
+                }
                 switch (msg.type) {
                     case 'category': {
                         const category = categories.find(c => c.id === msg.category);
@@ -254,6 +314,7 @@ function createGameServer({ disconnectGrace = 60000 } = {}) {
                     case 'start': {
                         if (room.phase === 'playing') throw Error('Раунд уже начат.');
                         if (room.players.length < 3 || room.players.some(p => !p.ws)) throw Error('Нужны от 3 до 8 подключённых игроков.');
+                        clearMajority(room);
                         room.roundCategory = room.category;
                         room.playerOrder = shuffleRoundOrder(room.players.map(player => player.id), room.playerOrder, randomInt);
                         const cards = categories.find(c => c.id === room.roundCategory).cards;
@@ -310,14 +371,11 @@ function createGameServer({ disconnectGrace = 60000 } = {}) {
                             room.guess = { text: answer, decisions: new Map(), total: room.players.length - 1 };
                         } else {
                             if (!room.guess || player.card.role !== 'civilian' || typeof msg.correct !== 'boolean') throw Error('Ответ могут оценивать только мирные.');
-                            const { decisions, total } = room.guess;
+                            const { decisions } = room.guess;
                             if (decisions.has(player.id)) throw Error('Решение уже зафиксировано.');
                             decisions.set(player.id, msg.correct);
-                            if (decisions.size === total) {
-                                const correct = [...decisions.values()].filter(Boolean).length;
-                                finishRound(room, correct > total / 2 ? 'imposter' : 'players');
-                            }
                         }
+                        updateBallot(room);
                         break;
                     }
                     case 'suspect':
@@ -336,11 +394,12 @@ function createGameServer({ disconnectGrace = 60000 } = {}) {
                         } else {
                             if (player.voteId) throw Error('Голос уже зафиксирован.');
                             player.voteId = msg.targetId;
-                            if (room.players.every(p => p.voteId !== null)) finishRound(room);
+                            updateBallot(room);
                         }
                         break;
                     }
                     case 'reset':
+                        clearMajority(room);
                         room.phase = 'lobby'; room.notice = ''; room.results = null; room.winner = null; room.roundCategory = null;
                         room.guess = null;
                         room.players.forEach(resetPlayerRound); break;
@@ -369,7 +428,10 @@ function createGameServer({ disconnectGrace = 60000 } = {}) {
     heartbeat.unref();
     return { server, close: () => new Promise(resolve => {
         clearInterval(heartbeat);
-        for (const room of rooms.values()) for (const player of room.players) { clearTimeout(player.timer); player.ws = null; }
+        for (const room of rooms.values()) {
+            clearMajority(room);
+            for (const player of room.players) { clearTimeout(player.timer); player.ws = null; }
+        }
         for (const ws of wss.clients) ws.terminate();
         wss.close(() => server.close(resolve));
     }) };
