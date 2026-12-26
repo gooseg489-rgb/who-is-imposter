@@ -2,6 +2,8 @@
     const $ = id => document.getElementById(id);
     const playerList = $('roomPlayers');
     const bondLines = $('bondLines');
+    const bondPaths = $('bondPaths');
+    const bondCutouts = $('bondCutouts');
     const playerScrollbar = $('playerScrollbar');
     const playerScrollThumb = playerScrollbar.firstElementChild;
     const playerMarksDialog = $('playerMarksDialog');
@@ -90,7 +92,8 @@
         guessDialog.close();
         guessReview.close();
         bondDialog.close();
-        bondLines.replaceChildren();
+        bondPaths.replaceChildren();
+        bondCutouts.replaceChildren();
         renderImposterNotes();
         $('results').replaceChildren();
         setConnection(connectionMessage);
@@ -765,61 +768,88 @@
         }
     }
 
-    function drawBonds() {
-        bondLines.replaceChildren();
-        if (!state?.bonds.length || !playerList.clientWidth) return;
-        const bounds = bondLines.getBoundingClientRect();
-        // Desktop uses the spaces above, between and below rows. On phones
-        // transpose the same geometry into the gutters beside the two columns.
-        const vertical = matchMedia('(max-width: 46rem)').matches;
-        const cards = new Map();
-        for (const card of playerList.children) {
-            const rect = card.getBoundingClientRect();
-            const x = rect.left - bounds.left, y = rect.top - bounds.top;
-            cards.set(card.dataset.playerId, vertical
-                ? { along: y + rect.height / 2, start: x, end: x + rect.width, size: rect.height }
-                : { along: x + rect.width / 2, start: y, end: y + rect.height, size: rect.width });
+    function bondCurve(a, b) {
+        // Orient each pair consistently, regardless of who sent the offer.
+        if (a.y > b.y || (a.y === b.y && a.x > b.x)) [a, b] = [b, a];
+        const dx = b.x - a.x, dy = b.y - a.y;
+        const { width, height } = a;
+        const midX = (a.x + b.x) / 2, midY = (a.y + b.y) / 2;
+
+        // Aligned neighbours connect just below the faces or across the row gap.
+        if (!dy) {
+            const x = .34 * width;
+            const y = a.y + height * (.12 + .045 * dx / width);
+            const bend = Math.min((dx - 2 * x) * .22, height * .1 * dx / width);
+            return `M${a.x + x} ${y} Q${midX} ${y + bend} ${b.x - x} ${y}`;
         }
-        const point = (along, across) => vertical ? `${across} ${along}` : `${along} ${across}`;
-        const first = cards.values().next().value;
-        const span = vertical ? bounds.height : bounds.width;
-        for (const pair of state.bonds) {
-            const [a, b] = pair.map(id => cards.get(id));
-            const sameSide = a.start === b.start;
-            const outer = a.start === first.start ? -1 : 1;
-            const direction = sameSide ? outer : -outer;
-            const from = direction > 0 ? a.end : a.start;
-            const to = sameSide ? from : direction > 0 ? b.start : b.end;
-            const distance = (b.along - a.along) / span;
-            // Nest long arcs outside short ones instead of crossing at their shared card.
-            const offset = sameSide ? Math.sign(distance) * (.44 - Math.abs(distance) * .46) : distance * .4;
-            const start = a.along + offset * a.size;
-            const end = b.along - offset * b.size;
-            const aligned = Math.abs(start - end) < 1;
-            const bend = sameSide
-                ? direction * (vertical ? 15 : 30) * (.28 + Math.abs(distance))
-                : (to - from) * (aligned ? .33 : .65);
-            const link = document.createElementNS(bondLines.namespaceURI, 'path');
-            const curve = sameSide ? to + bend : to - bend;
-            const bow = aligned ? Math.abs(bend) * .75 : 0;
-            link.setAttribute('d', `M${point(start, from)} C${point(start + bow, from + bend)} ${point(end + bow, curve)} ${point(end, to)}`);
-            link.classList.toggle('mine', pair.includes(state.selfId));
-            bondLines.append(link);
+        if (!dx) {
+            const adjacent = dy < height * 1.5;
+            const side = a.x < width ? -1 : 1;
+            const x = adjacent ? a.x : a.x + side * width * (.27 + .035 * dy / height);
+            const inset = height * (adjacent ? .47 : .31);
+            const bend = Math.min(width * .15, (dy - 2 * inset) * .34);
+            return `M${x} ${a.y + inset} Q${x + side * bend} ${midY} ${x} ${b.y - inset}`;
         }
+
+        // Fan out diagonal anchors on the facing corners of the two cards.
+        const slope = Math.abs(dx) / width - dy / height;
+        const reach = Math.max(.26 * width, 54) + .05 * width * slope;
+        const x = Math.sign(dx) * Math.min(.4 * width, reach);
+        const startY = a.y + height * (.37 - .025 * slope);
+        const endY = b.y - height * (.32 + .045 * slope);
+        const bend = Math.min(.22, 42 / Math.hypot(dx, dy));
+        const controlY = midY + (slope > .5 ? 13 : -bend * dx);
+        return `M${a.x + x} ${startY} Q${midX + bend * dy} ${controlY} ${b.x - x} ${endY}`;
     }
 
-    function highlightBonds(event) {
-        const id = event.target.closest('li')?.dataset.playerId;
-        for (const [index, line] of Array.from(bondLines.children).entries()) {
-            line.classList.toggle('highlight', state.bonds[index].includes(id));
+    function drawBonds() {
+        bondPaths.replaceChildren();
+        bondCutouts.replaceChildren();
+        if (!state?.bonds.length || !playerList.clientWidth) return;
+        const bounds = bondLines.getBoundingClientRect();
+        const cards = new Map();
+        for (const card of playerList.children) {
+            const { left, top, width, height } = card.getBoundingClientRect();
+            cards.set(card.dataset.playerId, {
+                x: left - bounds.left + width / 2, y: top - bounds.top + height / 2, width, height
+            });
+        }
+        // Cut holes in the overlay so even long bonds pass behind the controls and names.
+        const holes = document.createDocumentFragment();
+        for (const item of playerList.querySelectorAll('button, .round-player-label, .player-avatar')) {
+            const rect = item.getBoundingClientRect();
+            const hole = document.createElementNS(bondLines.namespaceURI, 'rect');
+            hole.setAttribute('x', rect.left - bounds.left - 3);
+            hole.setAttribute('y', rect.top - bounds.top - 3);
+            hole.setAttribute('width', rect.width + 6);
+            hole.setAttribute('height', rect.height + 6);
+            hole.setAttribute('rx', 6);
+            holes.append(hole);
+        }
+        bondCutouts.append(holes);
+        for (const pair of state.bonds) {
+            const link = document.createElementNS(bondLines.namespaceURI, 'path');
+            link.dataset.from = pair[0];
+            link.dataset.to = pair[1];
+            link.setAttribute('d', bondCurve(cards.get(pair[0]), cards.get(pair[1])));
+            link.classList.toggle('mine', pair.includes(state.selfId));
+            bondPaths.append(link);
+        }
+        highlightBonds();
+    }
+
+    function highlightBonds() {
+        const card = playerList.querySelector('li:hover') || playerList.querySelector('li:has(:focus-visible)');
+        const id = card?.dataset.playerId;
+        for (const line of bondPaths.children) {
+            line.classList.toggle('highlight', line.dataset.from === id || line.dataset.to === id);
         }
     }
     playerList.addEventListener('pointerover', highlightBonds);
+    playerList.addEventListener('pointerout', highlightBonds);
     playerList.addEventListener('pointerleave', highlightBonds);
     playerList.addEventListener('focusin', highlightBonds);
-    playerList.addEventListener('focusout', () => {
-        for (const line of bondLines.children) line.classList.remove('highlight');
-    });
+    playerList.addEventListener('focusout', highlightBonds);
 
     function renderResults() {
         const dialog = $('resultsDialog');
@@ -981,6 +1011,7 @@
     });
     boardObserver.observe(playerList);
     boardObserver.observe(bondLines);
+    document.fonts.ready.then(drawBonds);
     playerScrollbar.addEventListener('pointerdown', event => {
         if (!event.isPrimary || event.button !== 0) return;
         const thumb = playerScrollThumb.getBoundingClientRect();
