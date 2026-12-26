@@ -94,7 +94,7 @@
         bondDialog.close();
         bondPaths.replaceChildren();
         bondCutouts.replaceChildren();
-        renderRoundWords();
+        renderImposterNotes();
         $('results').replaceChildren();
         setConnection(connectionMessage);
         showEntry();
@@ -240,7 +240,7 @@
         const activeTheme = categories.find(category => category.id === state.roundCategory);
         $('activeTheme').classList.toggle('hidden', !activeTheme);
         $('activeTheme').textContent = activeTheme ? t('currentTheme', { theme: themeName(activeTheme, interfaceLanguage) }) : '';
-        renderRoundWords(activeTheme);
+        renderImposterNotes(activeTheme);
         renderPlayers(playing, connected);
         if (playerMarksDialog.open) refreshPlayerMarks();
         renderBondOffer(playing, connected);
@@ -487,7 +487,7 @@
         container.append(badge);
     }
 
-    function renderRoundWords(theme) {
+    function renderImposterNotes(theme) {
         const pool = state?.wordPool;
         $('showRoundWords').hidden = !pool;
         if (!pool) {
@@ -522,10 +522,13 @@
         notesLanguage = language;
         const top = newRound ? 0 : wordsList.scrollTop;
         $('imposterNotesHeading').textContent = `${themeName(theme, interfaceLanguage)} (${pool.length})`;
+        const collator = new Intl.Collator(state.language, { numeric: true });
         function compareWords(a, b) {
             return Number(a.dataset.mark === 'reject') - Number(b.dataset.mark === 'reject')
-                || Number(a.dataset.wordIndex) - Number(b.dataset.wordIndex);
+                || collator.compare(a.firstElementChild.textContent, b.firstElementChild.textContent)
+                || (canMark ? Number(a.dataset.wordIndex) - Number(b.dataset.wordIndex) : 0);
         }
+        // Keep the original pool index for marks, even when translations sort differently.
         const rows = pool.map((text, index) => {
             const row = document.createElement('li');
             const word = document.createElement('span');
@@ -565,8 +568,7 @@
             update();
             return row;
         });
-        if (canMark) rows.sort(compareWords);
-        wordsList.replaceChildren(...rows);
+        wordsList.replaceChildren(...rows.sort(compareWords));
         wordsList.scrollTop = top;
     }
 
