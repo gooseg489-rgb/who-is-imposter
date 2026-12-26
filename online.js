@@ -794,11 +794,12 @@
                 li.classList.toggle('my-vote', self.voteId === player.id);
                 const details = document.createElement('div');
                 details.className = 'player-details';
-                details.append(
+                const groups = [
                     markGroup(player, 'vote-mark', 'voteMarks'),
                     markGroup(player, 'suspect-mark', 'suspicionMarks'),
                     markGroup(player, 'bonds', 'bonds')
-                );
+                ];
+                details.append(...groups.filter(Boolean));
                 li.append(details);
             }
             return li;
@@ -818,20 +819,20 @@
 
     function markGroup(player, kind, label) {
         const people = playersForDetails(player.id, kind);
+        if (!people.length) return null;
         const strip = document.createElement('button');
         strip.type = 'button';
         strip.className = `player-mark ${kind}`;
         strip.dataset.kind = kind;
+        const badge = document.createElement('span');
+        badge.className = 'mark-badge';
         const total = document.createElement('span');
         total.className = 'mark-total';
         total.textContent = String(people.length);
-        strip.append(total);
-        if (!people.length) {
-            strip.disabled = true;
-            strip.title = `${t(label)} · 0`;
-            strip.setAttribute('aria-label', strip.title);
-            return strip;
-        }
+        const faces = document.createElement('span');
+        faces.className = 'mark-faces';
+        badge.append(total, faces);
+        strip.append($('markIcons').content.querySelector(`[data-mark="${kind}"]`).cloneNode(true), badge);
         strip.setAttribute('aria-label', t('showMarks', { group: t(label), name: player.name, count: people.length }));
         strip.setAttribute('aria-expanded', 'false');
         strip.setAttribute('aria-controls', 'markPreview');
@@ -842,13 +843,16 @@
             const duplicate = state.players.some(other => other.id !== person.id && other.avatar === person.avatar);
             if (duplicate) face.textContent = Array.from(person.name)[0].toUpperCase();
             else face.append(playerAvatar(person.avatar));
-            strip.append(face);
+            faces.append(face);
         }
-        if (people.length > 3) {
+        // Packed cards have room for two faces, wider cards for three.
+        for (const shown of [3, 2]) {
+            if (people.length <= shown) continue;
             const more = document.createElement('span');
             more.className = 'mark-more';
-            more.textContent = `+${people.length - 3}`;
-            strip.append(more);
+            if (shown === 2) more.classList.add('narrow');
+            more.textContent = `+${people.length - shown}`;
+            badge.append(more);
         }
         const show = () => {
             clearTimeout(hideTimer);
@@ -900,26 +904,22 @@
         const rect = target.getBoundingClientRect();
         const panel = $('onlinePanel').getBoundingClientRect();
         if (rect.bottom < panel.top || rect.top > panel.bottom) return hideMark();
-        // Keep the other two groups reachable when moving between them.
-        const stacked = target.parentElement.clientHeight > rect.height * 2;
-        const right = innerWidth - rect.right > rect.left;
-        const room = right ? innerWidth - rect.right : rect.left;
-        preview.style.maxWidth = `${stacked ? room - 12 : innerWidth - 16}px`;
+        preview.style.maxWidth = `${innerWidth - 16}px`;
         preview.style.maxHeight = `${innerHeight - panel.top - 6}px`;
-        const { width, height } = preview.getBoundingClientRect();
+        let { width, height } = preview.getBoundingClientRect();
         let left = rect.left + (rect.width - width) / 2;
         let top = rect.bottom + 5;
-        if (stacked) {
-            left = right ? rect.right + 5 : rect.left - width - 5;
+        if (top + height > innerHeight - 6) {
+            // On short screens keep all badges and this player's actions reachable.
+            const controls = target.closest('li').querySelectorAll('.player-details, .round-card-action, .round-player-label, .player-identity > .player-avatar');
+            const bounds = Array.from(controls, el => el.getBoundingClientRect());
+            const before = Math.min(...bounds.map(r => r.left));
+            const after = Math.max(...bounds.map(r => r.right));
+            const right = innerWidth - after > before;
+            preview.style.maxWidth = `${Math.max(before, innerWidth - after) - 12}px`;
+            ({ width, height } = preview.getBoundingClientRect());
+            left = right ? after + 5 : before - width - 5;
             top = rect.top + (rect.height - height) / 2;
-        } else if (top + height > innerHeight - 6) {
-            top = rect.top - height - 5;
-            const card = target.closest('li');
-            const action = card.querySelector(target.classList.contains('vote-mark') ? '[data-action="suspect"]' : '[data-action="vote"]');
-            if (action) {
-                const edge = action.getBoundingClientRect();
-                left = target.classList.contains('vote-mark') ? edge.left - width - 5 : edge.right + 5;
-            }
         }
         preview.style.left = `${Math.max(6, Math.min(innerWidth - width - 6, left))}px`;
         preview.style.top = `${Math.max(panel.top, Math.min(innerHeight - height - 6, top))}px`;
