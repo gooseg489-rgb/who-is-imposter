@@ -8,6 +8,7 @@
     let scrollGrabOffset = 0;
     const guessDialog = $('guessDialog');
     const guessReview = $('guessReview');
+    const bondDialog = $('bondDialog');
     const notesPanel = $('imposterNotes');
     const wordLimitInput = $('wordLimit');
     const wordsList = $('imposterWords');
@@ -55,8 +56,9 @@
         send('category', { category });
     });
     const error = message => {
-        $('onlineError').textContent = guessDialog.open ? '' : message;
+        $('onlineError').textContent = guessDialog.open || bondDialog.open ? '' : message;
         $('guessError').textContent = guessDialog.open ? message : '';
+        $('bondError').textContent = bondDialog.open ? message : '';
     };
     function saveSession(value) {
         session = value;
@@ -86,6 +88,7 @@
         playerMarksDialog.close();
         guessDialog.close();
         guessReview.close();
+        bondDialog.close();
         renderImposterNotes();
         $('results').replaceChildren();
         setConnection(connectionMessage);
@@ -235,6 +238,7 @@
         renderImposterNotes(activeTheme);
         renderPlayers(playing, connected);
         if (playerMarksDialog.open) refreshPlayerMarks();
+        renderBondOffer(playing, connected);
         renderGuess(playing, connected);
         $('startRound').classList.toggle('hidden', !host || !inLobby);
         $('startRound').disabled = !connected || state.players.length < 3 || state.players.some(p => !p.online);
@@ -582,18 +586,47 @@
         }
     }
 
+    function answerBond(accept) {
+        send('answerBond', { targetId: state.bondOfferFrom, round: state.round, accept });
+    }
+
+    $('rejectBond').onclick = () => answerBond(false);
+    $('acceptBond').onclick = () => answerBond(true);
+    bondDialog.addEventListener('cancel', event => {
+        event.preventDefault();
+        if (!$('rejectBond').disabled) answerBond(false);
+    });
+
+    function renderBondOffer(playing, connected) {
+        const proposer = playing && !state.guess && state.players.find(player => player.id === state.bondOfferFrom);
+        if (!proposer) {
+            bondDialog.close();
+            $('bondError').textContent = '';
+            return;
+        }
+        $('bondMessage').textContent = t('bondMessage', { name: proposer.name });
+        $('rejectBond').disabled = $('acceptBond').disabled = !connected;
+        if (!bondDialog.open) bondDialog.showModal();
+    }
+
     function cardAction(type, target, self, connected) {
         const voting = type === 'vote';
-        const active = voting ? self.voteId === target.id : self.suspectIds.includes(target.id);
+        const bonding = type === 'offerBond';
+        const pending = bonding && state.bondOfferTo === target.id;
+        const active = bonding ? pending : voting ? self.voteId === target.id : self.suspectIds.includes(target.id);
         const button = document.createElement('button');
         button.type = 'button';
         button.className = 'round-card-action';
         button.dataset.action = type;
-        const label = t(voting ? 'votePlayer' : 'suspectPlayer', { name: target.name });
+        const label = t(bonding ? (pending ? 'bondPending' : 'bondPlayer') : voting ? 'votePlayer' : 'suspectPlayer', { name: target.name });
         button.title = label;
         button.setAttribute('aria-label', label);
         button.setAttribute('aria-pressed', String(active));
         button.disabled = !connected || Boolean(state.guess) || (voting && Boolean(self.voteId));
+        if (bonding) {
+            button.disabled ||= !target.online || Boolean(state.bondOfferFrom || state.bondOfferTo) ||
+                state.bonds.some(pair => pair.includes(self.id) || pair.includes(target.id));
+        }
         const icon = document.createElement('span');
         icon.className = 'round-action-icon';
         icon.setAttribute('aria-hidden', 'true');
@@ -636,6 +669,7 @@
         const scrollTop = playing ? 0 : list.scrollTop;
         const count = state.players.length;
         list.style.setProperty('--player-columns', String(count <= 3 ? count : Math.ceil(count / 2)));
+        list.style.setProperty('--player-rows', String(count <= 3 ? 1 : 2));
         const focus = document.activeElement;
         const rowId = list.contains(focus) ? focus.closest('li')?.dataset.playerId : null;
         const focusedAction = focus.dataset.action;
@@ -694,7 +728,23 @@
             }
             li.append(identity);
             if (playing && player.id !== self.id) {
-                li.append(cardAction('suspect', player, self, connected), cardAction('vote', player, self, connected));
+                li.append(cardAction('suspect', player, self, connected), cardAction('vote', player, self, connected),
+                    cardAction('offerBond', player, self, connected));
+            }
+            const bondIndex = playing ? state.bonds.findIndex(pair => pair.includes(player.id)) : -1;
+            if (bondIndex >= 0) {
+                const partnerId = state.bonds[bondIndex].find(id => id !== player.id);
+                const badge = document.createElement('span');
+                badge.className = 'bond-badge';
+                badge.dataset.pair = String(bondIndex + 1);
+                badge.title = t('bondPartner', { name: playersById.get(partnerId).name });
+                badge.setAttribute('role', 'img');
+                badge.setAttribute('aria-label', badge.title);
+                const icon = document.createElement('span');
+                icon.className = 'round-action-icon';
+                icon.setAttribute('aria-hidden', 'true');
+                badge.append(icon, String(bondIndex + 1));
+                li.append(badge);
             }
             li.classList.toggle('my-suspicion', self.suspectIds.includes(player.id));
             li.classList.toggle('my-vote', self.voteId === player.id);

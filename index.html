@@ -215,6 +215,15 @@
                                 <button id="acceptGuess" class="primary" type="button" data-i18n="acceptGuess">Засчитать</button>
                             </div>
                         </dialog>
+                        <dialog id="bondDialog" class="results-dialog guess-dialog" aria-labelledby="bondHeading">
+                            <h2 id="bondHeading" data-i18n="bondHeading">Предложение бонда</h2>
+                            <p id="bondMessage"></p>
+                            <p id="bondError" class="error" role="alert"></p>
+                            <div class="bond-decisions">
+                                <button id="rejectBond" class="secondary" type="button" data-i18n="rejectBond">Отказаться</button>
+                                <button id="acceptBond" class="primary" type="button" data-i18n="acceptBond">Согласиться</button>
+                            </div>
+                        </dialog>
                         <dialog id="playerMarksDialog" class="results-dialog player-marks-dialog" aria-labelledby="playerMarksHeading">
                             <header class="results-header">
                                 <h2 id="playerMarksHeading"></h2>

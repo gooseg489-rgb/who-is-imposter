@@ -403,3 +403,44 @@ test('the impostor can enter one guess and the civilians decide the winner', asy
         }
     }
 });
+
+test('only the invited player can answer a bond offer, and accepted bonds are public for one round', async t => {
+    const { client } = await setup(t);
+    const { clients } = await roomOfThree(client);
+    const [host, guest, observer] = clients;
+    host.send('start');
+    const [hostId, guestId, observerId] = await Promise.all(clients.map(async c =>
+        (await c.wait(m => m.phase === 'playing')).selfId
+    ));
+    clients.forEach(c => c.clear());
+    host.send('offerBond', { round: 1, targetId: guestId });
+    const offered = await Promise.all(clients.map(c => c.wait(m => m.type === 'state')));
+    assert.deepEqual(offered.map(m => [m.bondOfferFrom, m.bondOfferTo, m.bonds]), [
+        [null, guestId, []], [hostId, null, []], [null, null, []]
+    ]);
+
+    observer.send('answerBond', { round: 1, targetId: hostId, accept: true });
+    await observer.wait(m => m.type === 'error');
+    observer.clear();
+    observer.send('offerBond', { round: 1, targetId: guestId });
+    await observer.wait(m => m.type === 'error');
+
+    guest.send('answerBond', { round: 1, targetId: hostId, accept: false });
+    await host.wait(m => m.type === 'state' && m.bondOfferTo === null);
+    observer.send('offerBond', { round: 1, targetId: guestId });
+    await guest.wait(m => m.bondOfferFrom === observerId);
+    guest.send('answerBond', { round: 1, targetId: observerId, accept: true });
+    for (const c of clients) {
+        const state = await c.wait(m => m.bonds?.length === 1);
+        assert.deepEqual(state.bonds, [[observerId, guestId]]);
+        assert.equal(state.bondOfferFrom, null);
+        assert.equal(state.bondOfferTo, null);
+    }
+    host.clear();
+    host.send('offerBond', { round: 1, targetId: guestId });
+    await host.wait(m => m.type === 'error');
+    host.send('reset');
+    await host.wait(m => m.phase === 'lobby');
+    host.send('start');
+    assert.deepEqual((await host.wait(m => m.phase === 'playing' && m.round === 2)).bonds, []);
+});

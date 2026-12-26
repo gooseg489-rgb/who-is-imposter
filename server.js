@@ -59,6 +59,10 @@ function createGameServer({ disconnectGrace = 60000 } = {}) {
             wordPool: room.phase === 'playing' && recipient.card.role === 'imposter'
                 ? room.roundPool.map(card => cardText(card, language)) : null,
             playerOrder: room.phase === 'lobby' ? null : room.playerOrder,
+            bonds: room.phase === 'playing' ? room.bonds : [],
+            bondOfferTo: room.phase === 'playing' ? room.bondOffers.get(recipient.id) ?? null : null,
+            bondOfferFrom: room.phase === 'playing'
+                ? [...room.bondOffers].find(([, to]) => to === recipient.id)?.[0] ?? null : null,
             players: room.players.map(p => ({
                 id: p.id, name: p.name, avatar: p.avatar, online: !!p.ws,
                 latencyMs: p.ws?.latencyMs ?? null, suspectIds: p.suspectIds, voteId: p.voteId
@@ -261,7 +265,29 @@ function createGameServer({ disconnectGrace = 60000 } = {}) {
                         room.results = null;
                         room.winner = null;
                         room.guess = null;
+                        room.bonds = [];
+                        room.bondOffers = new Map();
                         room.phase = 'playing'; room.round++; room.notice = ''; break;
+                    }
+                    case 'offerBond':
+                    case 'answerBond': {
+                        if (room.phase !== 'playing' || msg.round !== room.round) throw Error('Этот раунд уже завершён.');
+                        if (room.guess) throw Error('Сначала оцените ответ импостера.');
+                        const other = room.players.find(p => p.id === msg.targetId && p !== player);
+                        if (!other) throw Error('Выбери другого игрока.');
+                        if (msg.type === 'offerBond') {
+                            const busy = id => room.bonds.some(pair => pair.includes(id)) ||
+                                room.bondOffers.has(id) || [...room.bondOffers.values()].includes(id);
+                            if (!other.ws || busy(player.id) || busy(other.id)) throw Error('Сейчас бонд недоступен.');
+                            room.bondOffers.set(player.id, other.id);
+                        } else {
+                            if (typeof msg.accept !== 'boolean' || room.bondOffers.get(other.id) !== player.id) {
+                                throw Error('Предложение бонда недоступно.');
+                            }
+                            room.bondOffers.delete(other.id);
+                            if (msg.accept) room.bonds.push([other.id, player.id]);
+                        }
+                        break;
                     }
                     case 'guess':
                     case 'judgeGuess': {
