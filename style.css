@@ -970,9 +970,10 @@ body[data-round-phase="playing"] #onlinePanel {
         width: 100%;
     }
     body[data-round-phase="playing"] .round-heading { margin-bottom: clamp(.4rem, 1.5dvh, .85rem); }
+    #roomPanel[data-phase="playing"] .player-board { min-height: min-content; }
     #roomPanel[data-phase="playing"] .room-players {
         flex: 1 1 0;
-        min-height: 0;
+        min-height: min-content;
         max-height: calc(15rem * var(--player-rows) + var(--card-gap) * (var(--player-rows) - 1));
         margin-block: auto;
         grid-auto-rows: minmax(max-content, 1fr);
@@ -981,6 +982,9 @@ body[data-round-phase="playing"] #onlinePanel {
         min-height: 0;
     }
     #roomPanel[data-phase="playing"] .room-actions { flex: none; margin-top: clamp(.35rem, 1.4dvh, .95rem); }
+}
+@media (min-width: 62rem) and (max-height: 680px) {
+    #roomPanel[data-phase="playing"] .room-players li { row-gap: 1px; padding-block: 2px; }
 }
 
 /* The room entry screens share the same compact profile panel. */
