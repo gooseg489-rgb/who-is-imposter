@@ -197,6 +197,8 @@ input::placeholder { color: var(--muted); }
 #roomPanel[data-phase="playing"] .room-players li {
     container-type: inline-size;
     --action-gap: .4rem;
+    --portrait-size: min(var(--face-size), 100cqw - 2 * (var(--action-size) + var(--action-gap)));
+    --portrait-inset: .045;
     min-height: 10.25rem;
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
@@ -209,7 +211,22 @@ input::placeholder { color: var(--muted); }
 #roomPanel[data-phase="playing"] .player-identity { display: contents; }
 #roomPanel[data-phase="playing"] .player-identity > .player-avatar {
     grid-area: 2 / 2;
-    font-size: min(var(--face-size), 100cqw - 2 * (var(--action-size) + var(--action-gap)));
+    font-size: var(--portrait-size);
+}
+/* Compensate for transparent sprite margins without resizing the face or its grid track. */
+#roomPanel[data-phase="playing"] li:has(.player-identity > .avatar-sheet-2) {
+    --portrait-inset: .14;
+}
+#roomPanel[data-phase="playing"] li:has(.player-identity > :is(
+    [data-avatar-index="1"], [data-avatar-index="5"], [data-avatar-index="6"],
+    [data-avatar-index="12"], [data-avatar-index="14"], [data-avatar-index="19"],
+    [data-avatar-index="21"], [data-avatar-index="24"], [data-avatar-index="30"],
+    [data-avatar-index="32"], [data-avatar-index="38"], [data-avatar-index="39"]
+)) {
+    --portrait-inset: .095;
+}
+.round-player-label, .player-details {
+    translate: 0 calc(-1 * var(--portrait-size) * var(--portrait-inset));
 }
 .round-player-label {
     grid-area: 3 / 1 / 4 / -1;
@@ -251,11 +268,11 @@ input::placeholder { color: var(--muted); }
     color: white;
 }
 .round-card-action[data-action="offerBond"] {
+    --icon-size: 84%;
     grid-area: 1 / 1 / 2 / -1;
     position: relative;
     background: var(--lavender);
 }
-.bond-icon { width: 84%; pointer-events: none; }
 .round-card-action[data-action="offerBond"].pending {
     border-style: dashed;
     opacity: 1;
@@ -366,6 +383,7 @@ input::placeholder { color: var(--muted); }
 .player-mark {
     display: grid;
     justify-items: center;
+    row-gap: clamp(4px, min(.32rem, 1.8cqw), 8px);
     min-height: 0;
     padding: 0;
     border: 0;
@@ -388,6 +406,8 @@ input::placeholder { color: var(--muted); }
     stroke-linecap: round;
     pointer-events: none;
 }
+/* The eyes have more empty space above and below than the other two glyphs. */
+.player-mark.suspect-mark .mark-icon > * { transform-origin: center; transform: scaleY(1.2); }
 :root[data-theme="dark"] .mark-icon { filter: drop-shadow(0 1px 1px #fff3f05c); }
 .mark-badge {
     display: var(--badge-layout, flex);
@@ -513,6 +533,7 @@ input::placeholder { color: var(--muted); }
 .guess-form, .guess-decisions { display: grid; gap: .55rem; }
 .guess-form button { justify-self: end; }
 .guess-decisions { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: .8rem; }
+.guess-waiting,
 .majority-countdown {
     display: flex;
     flex: none;
@@ -539,7 +560,28 @@ input::placeholder { color: var(--muted); }
     color: #341950;
     font-variant-numeric: tabular-nums;
 }
-#roundCountdown { margin: 0 auto clamp(.4rem, 1.3dvh, .8rem); }
+#roundCountdown, .guess-waiting { margin: 0 auto clamp(.4rem, 1.3dvh, .8rem); }
+.guess-waiting { padding: .5em 1em; }
+.guess-waiting::before {
+    content: "";
+    width: .38em;
+    height: .38em;
+    margin-inline: .5em;
+    border-radius: 50%;
+    background: #ffda7a;
+    box-shadow: -.52em 0 #ffda7a, .52em 0 #ffda7a;
+}
+.guess-waiting:has(button:not([hidden])) { padding: .15em .2em .15em .9em; }
+#resumeGuess {
+    min-height: 2em;
+    padding: .34em .92em;
+    border: 0;
+    border-radius: 2em;
+    color: #341950;
+    background: #ffda7a;
+}
+#requiredGuessHint { margin-bottom: .8rem; font-size: .97rem; }
+.play-area:has(#guessDialog[open]) .guess-waiting { visibility: hidden; }
 #guessCountdown { margin: .7rem auto 0; }
 .play-area:has(#guessReview[open]) #roundCountdown { display: none; }
 .guess-text {

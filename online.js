@@ -78,6 +78,8 @@
     }
     function clearRoom() {
         renderCountdown(false);
+        $('guessWaiting').hidden = true;
+        $('guessForm').reset();
         hideMark();
         clearTimeout(copyTimer);
         $('copyFeedback').textContent = '';
@@ -135,7 +137,8 @@
                         if (avatars.includes(self.avatar)) chooseAvatar(self.avatar);
                     }
                 }
-                if (state?.phase !== msg.phase) leaveDialog.close();
+                if (state?.phase !== msg.phase || state?.round !== msg.round || msg.guess) $('guessForm').reset();
+                if (state?.phase !== msg.phase || state?.awaitingGuess !== msg.awaitingGuess) leaveDialog.close();
                 if (msg.majority) {
                     // Measure remaining time against the server clock, even after a reload.
                     const end = performance.now() + (msg.majority.deadline - msg.majority.serverNow);
@@ -164,6 +167,7 @@
         };
         connection.onclose = () => {
             if (socket !== connection || !isOnline()) return;
+            guessKey = '';
             setConnection('disconnected');
             leaveDialog.close();
             watchedCode = null;
@@ -257,7 +261,7 @@
         if (playerMarksDialog.open) refreshPlayerMarks();
         renderBondOffer(playing, connected);
         renderGuess(playing, connected);
-        renderCountdown(playing && connected && state.majority);
+        renderCountdown(playing && connected && state.guess && state.majority);
         $('startRound').classList.toggle('hidden', !host || !inLobby);
         $('startRound').disabled = !connected || state.players.length < 3 || state.players.some(p => !p.online);
         $('resetRound').classList.toggle('hidden', !host || !playing);
@@ -608,16 +612,28 @@
     function renderGuess(playing, connected) {
         const imposter = state.ownCard?.role === 'imposter';
         const pending = playing && state.guess;
-        $('openGuess').classList.toggle('hidden', !playing || !imposter || Boolean(pending));
+        const waiting = playing && state.awaitingGuess;
+        $('guessWaiting').hidden = !waiting;
+        $('waitingLabel').textContent = waiting ? t(imposter ? 'yourGuessTurn' : 'waitingForGuess') : '';
+        $('resumeGuess').hidden = !waiting || !imposter;
+        $('resumeGuess').disabled = !connected;
+        $('requiredGuessHint').hidden = !waiting || !imposter;
+        $('openGuess').classList.toggle('hidden', !playing || !imposter || waiting || Boolean(pending));
         $('openGuess').disabled = !connected;
         $('openGuessReview').classList.toggle('hidden', !pending);
         $('submitGuess').disabled = !connected;
         if (!playing || !imposter || pending) guessDialog.close();
-        if (!pending) {
-            guessKey = '';
-            guessReview.close();
-            return;
+        if (!pending) guessReview.close();
+        const key = waiting || pending ? `${state.code}:${state.round}:${waiting ? 'waiting' : 'review'}` : '';
+        const entering = connected && key && key !== guessKey;
+        if (connected) guessKey = key;
+        if (entering) {
+            hideMark();
+            playerMarksDialog.close();
+            notesPanel.close();
+            if (waiting && imposter && !guessDialog.open) openGuessForm();
         }
+        if (!pending) return;
         $('guessText').textContent = pending.text;
         $('guessWordReference').classList.toggle('hidden', imposter);
         $('guessWordReference').textContent = imposter ? '' : t('guessReference', { word: state.ownCard.word });
@@ -625,13 +641,7 @@
         $('guessDecisions').classList.toggle('hidden', imposter || pending.decided);
         $('rejectGuess').disabled = !connected;
         $('acceptGuess').disabled = !connected;
-        const key = `${state.code}:${state.round}`;
-        if (guessKey !== key) {
-            guessKey = key;
-            playerMarksDialog.close();
-            notesPanel.close();
-            guessReview.showModal();
-        }
+        if (entering && !guessReview.open) guessReview.showModal();
     }
 
     function answerBond(accept) {
@@ -647,7 +657,7 @@
     });
 
     function renderBondOffer(playing, connected) {
-        const proposer = playing && !state.guess && state.players.find(player => player.id === state.bondOfferFrom);
+        const proposer = playing && !state.awaitingGuess && !state.guess && state.players.find(player => player.id === state.bondOfferFrom);
         if (!proposer) {
             bondDialog.close();
             $('bondError').textContent = '';
@@ -658,8 +668,12 @@
         if (!bondDialog.open) bondDialog.showModal();
     }
 
+    function markIcon(kind) {
+        return $('markIcons').content.querySelector(`[data-mark="${kind}"]`).cloneNode(true);
+    }
+
     function actionIcon(type) {
-        if (type === 'offerBond') return $('bondIcon').content.cloneNode(true);
+        if (type === 'offerBond') return markIcon('bonds');
         const icon = document.createElement('span');
         icon.className = `round-action-icon ${type}-icon`;
         icon.setAttribute('aria-hidden', 'true');
@@ -681,7 +695,7 @@
         button.title = label;
         button.setAttribute('aria-label', label);
         button.setAttribute('aria-pressed', String(active));
-        button.disabled = !connected || Boolean(state.guess) || (voting && Boolean(self.voteId));
+        button.disabled = !connected || state.awaitingGuess || Boolean(state.guess) || (voting && Boolean(self.voteId));
         if (bonding) {
             button.disabled ||= pending || (!bonded && !target.online);
             button.classList.toggle('pending', pending);
@@ -832,7 +846,7 @@
         const faces = document.createElement('span');
         faces.className = 'mark-faces';
         badge.append(total, faces);
-        strip.append($('markIcons').content.querySelector(`[data-mark="${kind}"]`).cloneNode(true), badge);
+        strip.append(markIcon(kind), badge);
         strip.setAttribute('aria-label', t('showMarks', { group: t(label), name: player.name, count: people.length }));
         strip.setAttribute('aria-expanded', 'false');
         strip.setAttribute('aria-controls', 'markPreview');
@@ -1013,11 +1027,11 @@
         selectScreen('home');
         $('localMode').focus();
     };
-    $('openGuess').onclick = () => {
-        $('guessForm').reset();
+    function openGuessForm() {
         $('guessError').textContent = '';
         guessDialog.showModal();
-    };
+    }
+    $('openGuess').onclick = $('resumeGuess').onclick = openGuessForm;
     $('guessForm').onsubmit = event => {
         event.preventDefault();
         send('guess', { round: state.round, answer: $('guessInput').value.trim() });

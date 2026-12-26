@@ -44,7 +44,17 @@ async function roomOfPlayers(client, size) {
     return { clients, code: session.code };
 }
 
-test('public suspicions and locked votes reveal private cards after everyone votes', async t => {
+async function submitRequiredGuess(clients) {
+    const waiting = await Promise.all(clients.map(c => c.wait(m => m.awaitingGuess)));
+    const impostor = clients[waiting.findIndex(s => s.ownCard.role === 'imposter')];
+    impostor.send('guess', { round: waiting[0].round, answer: 'Тест' });
+    const pending = await impostor.wait(m => m.guess);
+    assert.equal(pending.awaitingGuess, false);
+    assert.equal(pending.majority, null);
+    return clients.filter(c => c !== impostor);
+}
+
+test('suspicions and votes are public but a majority on the final vote still requires an answer', async t => {
     const { client, origin } = await setup(t);
     const { clients, code } = await roomOfThree(client);
     const [host, guest] = clients;
@@ -110,6 +120,11 @@ test('public suspicions and locked votes reveal private cards after everyone vot
     const secondVote = await host.wait(m => m.phase === 'playing' && m.players[0].voteId === ids[1]);
     assert.equal(secondVote.results, null);
     clients[2].send('vote', { round: 1, targetId: ids[0] });
+    const waiting = await host.wait(m => m.players?.every(p => p.voteId));
+    assert.equal(waiting.phase, 'playing');
+    assert.equal(waiting.awaitingGuess, true);
+    assert.equal(waiting.results, null);
+    for (const c of await submitRequiredGuess(clients)) c.send('judgeGuess', { round: 1, correct: false });
     for (const c of clients) {
         const s = await c.wait(m => m.phase === 'revealed');
         assert.equal(s.wordPool, null);
@@ -269,9 +284,9 @@ test('only the host sets the pool size and everyone sees the same round pool', a
     }
 });
 
-test('the winner is the players for a unique top-voted impostor, and the impostor for a tie or a wrong target', async t => {
+test('without a strict majority a full vote still resolves a tie or a unique leader immediately', async t => {
     const { client } = await setup(t);
-    const { clients } = await roomOfThree(client);
+    const { clients } = await roomOfPlayers(client, 4);
     const [host] = clients;
     const cases = [
         { winner: 'players', mode: 'imposter' },
@@ -286,10 +301,15 @@ test('the winner is the players for a unique top-voted impostor, and the imposto
         const target = states.findIndex(state => state.ownCard.role === mode);
         const ids = states.map(state => state.selfId);
         for (const [index, player] of clients.entries()) {
-            const choice = target === -1 || target === index ? (index + 1) % clients.length : target;
+            // A cycle ties 1–1–1–1. Otherwise two players vote for the leader and two split their votes.
+            const split = target === -1 || index === target || index === (target + 1) % clients.length;
+            const choice = split ? (index + 1) % clients.length : target;
             player.send('vote', { round, targetId: ids[choice] });
         }
         const final = await host.wait(m => m.phase === 'revealed' && m.round === round);
+        assert.equal(final.awaitingGuess, false);
+        assert.equal(final.guess, null);
+        assert.equal(final.majority, null);
         assert.equal(final.winner, winner);
         assert.equal(final.results.reduce((sum, player) => sum + player.votes, 0), clients.length);
         host.send('reset');
@@ -322,102 +342,129 @@ function ballotClock() {
     };
 }
 
-async function votingMajority(client, size) {
+async function votingMajority(client, size, targetRole) {
     const { clients } = await roomOfPlayers(client, size);
     const [host] = clients;
     host.send('start');
     const states = await Promise.all(clients.map(c => c.wait(m => m.phase === 'playing')));
-    const targetId = states.at(-1).selfId;
+    const target = targetRole ? states.find(s => s.ownCard.role === targetRole) : states.at(-1);
+    const targetId = target.selfId;
+    const voters = clients.filter((_, i) => states[i] !== target);
     const needed = Math.floor(size / 2) + 1;
     if (size === 8) {
-        // Five ballots split 4–1 must not start a countdown.
-        clients.at(-2).send('vote', { round: 1, targetId: states[0].selfId });
-        await host.wait(m => m.players?.at(-2)?.voteId);
+        // Five ballots split 4–1 must not force a guess.
+        voters.at(-1).send('vote', { round: 1, targetId: states.find(s => s !== target).selfId });
+        await host.wait(m => m.players?.some(p => p.voteId));
     }
-    for (const c of clients.slice(0, needed)) c.send('vote', { round: 1, targetId });
+    for (const c of voters.slice(0, needed)) c.send('vote', { round: 1, targetId });
     const tally = count => host.wait(m => m.phase === 'playing' &&
         m.players.filter(p => p.voteId === targetId).length === count);
-    assert.equal((await tally(needed - 1)).majority, null);
-    const { majority } = await tally(needed);
-    return { clients, states, majority, targetId };
+    assert.equal((await tally(needed - 1)).awaitingGuess, false);
+    assert.equal((await tally(needed)).awaitingGuess, true);
+    return { clients, states, targetId };
 }
 
 for (const size of [4, 6, 8]) {
-    test(`a strict majority of ${size} players gets exactly ten seconds to finish voting`, async t => {
+    test(`a strict majority of ${size} players requires a guess with no deadline or role disclosure`, async t => {
         const clock = ballotClock();
         const { client } = await setup(t, { majorityClock: clock });
-        const { clients, states, majority, targetId } = await votingMajority(client, size);
-        const [host] = clients;
-        const deadline = clock.now() + 10_000;
-        assert.deepEqual(majority, { deadline, serverNow: clock.now() });
-        clock.advance(9_999);
-        // A late vote must not restart the timer. In the four-player room, only request a snapshot.
-        if (size > 4) clients.at(-1).send('vote', { round: 1, targetId: states[0].selfId });
-        else host.send('language', { language: 'en' });
-        const pending = await host.wait(m => m.language === 'en' || m.players?.at(-1).voteId);
-        assert.equal(pending.phase, 'playing');
-        assert.deepEqual(pending.majority, { deadline, serverNow: deadline - 1 });
-        clock.advance(1);
-        const result = await host.wait(m => m.phase === 'revealed');
-        assert.equal(result.majority, null);
+        const { clients, states, targetId } = await votingMajority(client, size);
+        for (const [i, c] of clients.entries()) {
+            const waiting = await c.wait(m => m.awaitingGuess);
+            assert.equal(waiting.phase, 'playing');
+            assert.equal(waiting.guess, null);
+            assert.equal(waiting.majority, null);
+            assert.equal(waiting.results, null);
+            assert.equal(waiting.winner, null);
+            assert.deepEqual(waiting.ownCard, states[i].ownCard);
+            assert.deepEqual(Object.keys(waiting).sort(), Object.keys(states[i]).sort());
+            assert.ok(waiting.players.every(p => !('role' in p || 'word' in p || 'token' in p)));
+        }
+        assert.equal(clock.pending, 0);
+        clock.advance(86_400_000);
+        clients[0].send('language', { language: 'en' });
+        assert.equal((await clients[0].wait(m => m.language === 'en')).awaitingGuess, true);
+        for (const c of await submitRequiredGuess(clients)) c.send('judgeGuess', { round: 1, correct: false });
+        const result = await clients[0].wait(m => m.phase === 'revealed');
+        assert.equal(result.awaitingGuess, false);
         assert.equal(result.winner, states.at(-1).ownCard.role === 'imposter' ? 'players' : 'imposter');
         assert.equal(result.results.find(p => p.id === targetId).votes, size / 2 + 1);
         assert.equal(clock.pending, 0);
     });
 }
 
-test('a late guess cannot replace an expired vote while its timeout is queued', async t => {
-    const clock = ballotClock();
-    const { client } = await setup(t, { majorityClock: clock });
-    const { clients, states } = await votingMajority(client, 6);
-    const impostor = clients[states.findIndex(s => s.ownCard.role === 'imposter')];
-    clock.advance(10_000, false);
-    impostor.send('guess', { round: 1, answer: 'Поздний ответ' });
-    const result = await impostor.wait(m => m.phase === 'revealed');
-    assert.equal(result.guess, null);
-    assert.equal(result.majority, null);
-    assert.equal(clock.pending, 0);
+test('waiting for the impostor freezes votes, suspicions and bonds until reset', async t => {
+    const { client } = await setup(t);
+    const { clients } = await roomOfPlayers(client, 4);
+    const [host, guest, third, last] = clients;
+    host.send('start');
+    const states = await Promise.all(clients.map(c => c.wait(m => m.phase === 'playing')));
+    const [a, b, c, d] = states.map(s => s.selfId);
+    host.send('offerBond', { round: 1, targetId: d });
+    await last.wait(m => m.bondOfferFrom === a);
+    last.send('answerBond', { round: 1, targetId: a, accept: true });
+    await host.wait(m => m.bonds?.length);
+    guest.send('offerBond', { round: 1, targetId: d });
+    await last.wait(m => m.bondOfferFrom === b);
+    for (const voter of [host, guest, third]) voter.send('vote', { round: 1, targetId: d });
+    const waiting = await last.wait(m => m.awaitingGuess);
+    assert.equal(waiting.bondOfferFrom, null);
+    for (const [type, targetId] of [['vote', a], ['suspect', a], ['offerBond', c], ['answerBond', b], ['removeBond', a]]) {
+        last.clear();
+        last.send(type, { round: 1, targetId, accept: true });
+        assert.match((await last.wait(m => m.type === 'error')).message, /Дождитесь ответа/);
+    }
+    const civilian = clients[states.findIndex(s => s.ownCard.role === 'civilian')];
+    civilian.clear();
+    civilian.send('guess', { round: 1, answer: 'Тест' });
+    assert.match((await civilian.wait(m => m.type === 'error')).message, /только импостер/);
+    last.send('language', { language: 'en' });
+    const frozen = await last.wait(m => m.language === 'en');
+    assert.equal(frozen.awaitingGuess, true);
+    assert.deepEqual(frozen.bonds, [[a, d]]);
+    assert.equal(frozen.players[3].voteId, null);
+    assert.deepEqual(frozen.players[3].suspectIds, []);
+    host.send('reset');
+    assert.equal((await host.wait(m => m.phase === 'lobby' && m.round === 1)).awaitingGuess, false);
+    host.send('start');
+    const next = await host.wait(m => m.phase === 'playing' && m.round === 2);
+    assert.equal(next.awaitingGuess, false);
+    assert.ok(next.players.every(p => p.voteId === null));
 });
 
-test('host migration and resume preserve locked votes and the deadline; the last vote ends it once', async t => {
-    const clock = ballotClock();
-    const { client } = await setup(t, { majorityClock: clock });
-    const { clients, states, majority, targetId } = await votingMajority(client, 4);
-    const [host, guest, , last] = clients;
+test('host migration and resume preserve the required guess and locked votes until a player leaves', async t => {
+    const { client } = await setup(t);
+    const { clients, states, targetId } = await votingMajority(client, 4);
+    const [host, guest, third] = clients;
     const { code, token } = host.history.find(m => m.type === 'session');
-    clock.advance(3_000);
     host.ws.close();
     const migrated = await guest.wait(m => m.phase === 'playing' && m.hostId === m.selfId);
-    assert.deepEqual(migrated.majority, { deadline: majority.deadline, serverNow: clock.now() });
-    clock.advance(2_000);
+    assert.equal(migrated.awaitingGuess, true);
     const resumed = await client();
     resumed.send('resume', { code, token });
     const restored = await resumed.wait(m => m.phase === 'playing');
-    assert.deepEqual(restored.majority, { deadline: majority.deadline, serverNow: clock.now() });
+    assert.equal(restored.awaitingGuess, true);
+    assert.equal(restored.majority, null);
+    assert.deepEqual(restored.ownCard, states[0].ownCard);
     assert.equal(restored.players[0].voteId, targetId);
-    resumed.send('vote', { round: 1, targetId: states[1].selfId });
-    assert.match((await resumed.wait(m => m.type === 'error')).message, /зафиксирован/);
-    last.send('vote', { round: 1, targetId: states[0].selfId });
-    const result = await guest.wait(m => m.phase === 'revealed');
-    assert.equal(result.majority, null);
-    assert.deepEqual(result.results.map(p => p.votes), [1, 0, 0, 3]);
-    assert.equal(clock.pending, 0);
-    clock.advance(10_000);
-    guest.send('vote', { round: 1, targetId });
-    await guest.wait(m => m.type === 'error');
-    assert.equal(guest.history.filter(m => m.phase === 'revealed').length, 1);
+    third.send('leave');
+    const cancelled = await guest.wait(m => m.phase === 'lobby' && m.round === 1);
+    assert.equal(cancelled.awaitingGuess, false);
+    assert.ok(cancelled.players.every(p => p.voteId === null));
 });
 
-for (const [correct, finishEarly] of [[true, false], [false, false], [true, true]]) {
-    test(`guess replaces the vote timer: three ${correct ? 'yes' : 'no'} decisions, then ${finishEarly ? 'all respond' : 'timeout'}`, async t => {
+for (const [targetRole, correct, finishEarly, winner] of [
+    ['imposter', true, false, 'imposter'],
+    ['imposter', false, false, 'players'],
+    ['civilian', false, false, 'imposter'],
+    ['civilian', true, true, 'imposter']
+]) {
+    test(`required guess for the ${targetRole} target with three ${correct ? 'yes' : 'no'} decisions and ${finishEarly ? 'all responses' : 'a timeout'}`, async t => {
         const clock = ballotClock();
         const { client } = await setup(t, { majorityClock: clock });
-        const { clients, states } = await votingMajority(client, 6);
+        const { clients, states, targetId } = await votingMajority(client, 6, targetRole);
         const impostor = clients[states.findIndex(s => s.ownCard.role === 'imposter')];
-        const civilians = clients.filter(c => c !== impostor);
-        clock.advance(8_000);
-        impostor.send('guess', { round: 1, answer: 'Тест' });
-        assert.equal((await impostor.wait(m => m.guess)).majority, null);
+        const civilians = await submitRequiredGuess(clients);
         assert.equal(clock.pending, 0);
         const judge = (i, choice) => civilians[i].send('judgeGuess', { round: 1, correct: choice });
         judge(0, correct); judge(1, correct);
@@ -439,19 +486,71 @@ for (const [correct, finishEarly] of [[true, false], [false, false], [true, true
         if (finishEarly) judge(4, !correct);
         else clock.advance(1);
         const result = await impostor.wait(m => m.phase === 'revealed');
-        assert.equal(result.winner, correct ? 'imposter' : 'players');
+        assert.equal(result.winner, winner);
+        assert.equal(result.results.find(p => p.id === targetId).votes, 4);
         assert.equal(result.guess.reviewed, finishEarly ? 5 : 3);
         assert.equal(result.majority, null);
         assert.equal(clock.pending, 0);
     });
 }
 
+async function reviewMajority(client, size) {
+    const { clients } = await roomOfPlayers(client, size);
+    clients[0].send('start');
+    const states = await Promise.all(clients.map(c => c.wait(m => m.phase === 'playing')));
+    const impostor = clients[states.findIndex(s => s.ownCard.role === 'imposter')];
+    const civilians = clients.filter(c => c !== impostor);
+    impostor.send('guess', { round: 1, answer: 'Тест' });
+    await impostor.wait(m => m.guess);
+    const needed = Math.floor(civilians.length / 2) + 1;
+    for (const c of civilians.slice(0, needed)) c.send('judgeGuess', { round: 1, correct: true });
+    const { majority } = await clients[0].wait(m => m.majority);
+    return { clients, civilians, majority };
+}
+
+test('a voluntary guess keeps its review deadline across host migration and reconnect', async t => {
+    const clock = ballotClock();
+    const { client } = await setup(t, { majorityClock: clock });
+    const { clients: [host, guest], majority } = await reviewMajority(client, 6);
+    const { code, token } = host.history.find(m => m.type === 'session');
+    clock.advance(3_000);
+    host.ws.close();
+    const migrated = await guest.wait(m => m.phase === 'playing' && m.hostId === m.selfId);
+    assert.deepEqual(migrated.majority, { deadline: majority.deadline, serverNow: clock.now() });
+    clock.advance(2_000);
+    const resumed = await client();
+    resumed.send('resume', { code, token });
+    const restored = await resumed.wait(m => m.phase === 'playing');
+    assert.deepEqual(restored.majority, { deadline: majority.deadline, serverNow: clock.now() });
+    assert.equal(restored.awaitingGuess, false);
+    clock.advance(5_000);
+    assert.equal((await resumed.wait(m => m.phase === 'revealed')).winner, 'imposter');
+});
+
+test('a late review cannot change an expired decision while its timeout is queued', async t => {
+    const clock = ballotClock();
+    const { client } = await setup(t, { majorityClock: clock });
+    const { civilians } = await reviewMajority(client, 6);
+    const last = civilians.at(-1);
+    clock.advance(10_000, false);
+    last.send('judgeGuess', { round: 1, correct: false });
+    const result = await last.wait(m => m.phase === 'revealed');
+    assert.equal(result.guess.reviewed, 3);
+    assert.equal(result.winner, 'imposter');
+    assert.equal(result.majority, null);
+    assert.equal(clock.pending, 0);
+    clock.advance(10_000);
+    last.send('judgeGuess', { round: 1, correct: false });
+    await last.wait(m => m.type === 'error');
+    assert.equal(last.history.filter(m => m.phase === 'revealed').length, 1);
+});
+
 test('reset and departure cancel the countdown only in the affected room', async t => {
     const clock = ballotClock();
     const { client } = await setup(t, { majorityClock: clock });
-    const { clients: [host] } = await votingMajority(client, 4);
+    const { clients: [host] } = await reviewMajority(client, 4);
     clock.advance(1_000);
-    const { clients: [other, guest], majority } = await votingMajority(client, 6);
+    const { clients: [other, guest], majority } = await reviewMajority(client, 6);
     assert.equal(clock.pending, 2);
     host.send('reset');
     assert.equal((await host.wait(m => m.phase === 'lobby' && m.round === 1)).majority, null);
@@ -567,6 +666,7 @@ test('abstaining is rejected and voting does not lock suspicions', async t => {
     await host.wait(message => message.players?.[1]?.suspectIds.includes(hostId));
     host.send('vote', { round: playing.round, targetId: guestId });
     third.send('vote', { round: playing.round, targetId: guestId });
+    for (const c of await submitRequiredGuess(clients)) c.send('judgeGuess', { round: 1, correct: false });
     const done = await host.wait(message => message.phase === 'revealed');
     assert.deepEqual(done.results.map(result => result.votes), [1, 2, 0]);
     guest.clear();
@@ -590,7 +690,8 @@ test('the impostor can enter one guess and the civilians decide the winner', asy
         const impostorIndex = dealing.findIndex(state => state.ownCard.role === 'imposter');
         const impostor = clients[impostorIndex];
         const civilians = clients.filter(c => c !== impostor);
-        const targetId = dealing[impostorIndex].selfId;
+        // A lone vote against a civilian must not overrule the review of a voluntary guess.
+        const targetId = round === 1 ? dealing[impostorIndex].selfId : dealing[clients.indexOf(civilians[1])].selfId;
         assert.equal(dealing[impostorIndex].guess, null);
         civilians[0].clear();
         civilians[0].send('guess', { round, answer: 'Тест' });
@@ -610,7 +711,7 @@ test('the impostor can enter one guess and the civilians decide the winner', asy
         impostor.send('judgeGuess', { round, correct: true });
         assert.match((await impostor.wait(m => m.type === 'error')).message, /только мирные/);
         civilians[1].clear();
-        civilians[1].send('vote', { round, targetId });
+        civilians[1].send('vote', { round, targetId: dealing[impostorIndex].selfId });
         assert.match((await civilians[1].wait(m => m.type === 'error')).message, /оцените ответ/);
 
         civilians[0].clear();

@@ -80,6 +80,10 @@
                     <p id="roundTheme" class="round-theme"></p>
                     <aside id="ownCard" class="private-word" aria-live="polite"></aside>
                 </div>
+                <div id="guessWaiting" class="guess-waiting" hidden>
+                    <span id="waitingLabel" role="status"></span>
+                    <button id="resumeGuess" type="button" aria-haspopup="dialog" data-i18n="giveGuess" hidden>Дать ответ</button>
+                </div>
                 <p id="roundCountdown" class="majority-countdown" role="timer" hidden>
                     <span data-i18n="majorityLabel">Решение большинства через</span>
                     <strong></strong>
@@ -158,23 +162,6 @@
                             <p id="roundStatus" class="round-status" role="status"></p>
                         </div>
                         <div id="playerListViewport" class="player-list-viewport">
-                            <template id="bondIcon">
-                                <svg class="bond-icon" viewBox="0 0 40 40" aria-hidden="true" fill="none" stroke="#321d45" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-                                    <path d="M20 6V2m-6 6-3-3m15 3 3-3" stroke="#ffce53" stroke-width="3"/>
-                                    <g>
-                                        <path fill="#ffb448" d="M2 28l3-7c-1-3 0-6 3-6 0-3 3-5 6-3 3-3 7-1 6 3v9c0 3-2 5-5 6l-3 6C7 36 2 32 2 28Z"/>
-                                        <path d="M8 16v2m6-5v3"/>
-                                        <path fill="#ffdf91" d="M5 23c4-5 9-5 13-1 3 3 0 7-4 5l-3-1"/>
-                                        <path d="M5 28l4 4" stroke="#ffebbc" stroke-width="3"/>
-                                    </g>
-                                    <g transform="translate(40 0) scale(-1 1)">
-                                        <path fill="#fff5e0" d="M2 28l3-7c-1-3 0-6 3-6 0-3 3-5 6-3 3-3 7-1 6 3v9c0 3-2 5-5 6l-3 6C7 36 2 32 2 28Z"/>
-                                        <path d="M8 16v2m6-5v3"/>
-                                        <path fill="#ffccd7" d="M5 23c4-5 9-5 13-1 3 3 0 7-4 5l-3-1"/>
-                                        <path d="M5 28l4 4" stroke="#efbed4" stroke-width="3"/>
-                                    </g>
-                                </svg>
-                            </template>
                             <template id="markIcons">
                                 <svg class="mark-icon" data-mark="vote-mark" viewBox="0 0 40 40" aria-hidden="true">
                                     <path fill="#cf4c77" d="M4 35q0-5 5-5h10q5 0 5 5v2H4Z"/>
@@ -262,6 +249,7 @@
                                     <button class="close-dialog" type="submit" data-i18n-label="close" aria-label="Закрыть">×</button>
                                 </form>
                             </header>
+                            <p id="requiredGuessHint" class="guess-text" data-i18n="requiredGuessHint" hidden>Большинство сделало выбор. Время на ответ не ограничено.</p>
                             <form id="guessForm" class="guess-form">
                                 <label for="guessInput" data-i18n="yourGuess">Твой ответ</label>
                                 <input id="guessInput" name="answer" maxlength="80" autocomplete="off" required autofocus>
@@ -330,9 +318,10 @@
             <li data-i18n="ruleOne">Посмотри карточку. Импостер не знает слово.</li>
             <li data-i18n="ruleTwo">Дай подсказку, не называя слово.</li>
             <li data-i18n="ruleThree">Отмечай подозреваемых. Голос можно отдать один раз.</li>
-            <li data-i18n="ruleWin">Игроки побеждают, если импостер один набрал больше всех голосов. Иначе побеждает импостер.</li>
-            <li data-i18n="ruleGuess">В сетевом раунде импостер может один раз угадать слово. Если большинство мирных засчитает ответ, выигрывает импостер. Иначе выигрывают мирные.</li>
-            <li data-i18n="ruleMajority">В сети, когда больше половины игроков выбрали одного человека или больше половины мирных одинаково оценили ответ, у остальных есть ещё 10 секунд. Если проголосовали все, итог появится сразу.</li>
+            <li data-i18n="ruleWin">Если голосование завершилось без ответа импостера, мирные побеждают, когда он один набрал больше всех голосов. При ничьей или неверном выборе побеждает импостер.</li>
+            <li data-i18n="ruleGuess">В сети импостер может сам дать один ответ. Если больше половины игроков выбрали одного человека, ответ становится обязательным. Время не ограничено.</li>
+            <li data-i18n="ruleGuessWinner">Импостер побеждает, если большинство игроков выбрало мирного или большинство мирных засчитало ответ. В остальных случаях после оценки ответа побеждают мирные.</li>
+            <li data-i18n="ruleMajority">Когда больше половины мирных засчитали или отклонили ответ, у остальных есть ещё 10 секунд. Если проголосовали все, итог появится сразу.</li>
         </ol>
     </dialog>
     <script src="data.js"></script>
