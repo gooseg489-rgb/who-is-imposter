@@ -4,8 +4,9 @@
 
 | Дата и время | Статус | ID деплоя | Описание |
 | --- | --- | --- | --- |
-| 2026-12-26 18:59:01 | SUCCESS | `d1d48d6c-1ef9-4948-8f3f-3b01c943c034` | Private impostor word notes and illustrated icons (e1ea23a) |
-| 2026-12-12 21:27:32 | REMOVING | `dd275fbc-f197-4d92-85f7-e875faca9cc2` | Awkward Situations and shuffled round order (842246f) |
+| 2026-12-26 19:11:24 | SUCCESS | `20592134-1ad9-48b4-b1b8-f4826880ecdb` | Configurable word pools and right-side drawer (4cacadc) |
+| 2026-12-26 18:59:01 | REMOVING | `d1d48d6c-1ef9-4948-8f3f-3b01c943c034` | Private impostor word notes and illustrated icons (e1ea23a) |
+| 2026-12-12 21:27:32 | REMOVED | `dd275fbc-f197-4d92-85f7-e875faca9cc2` | Awkward Situations and shuffled round order (842246f) |
 | 2026-12-12 21:18:18 | REMOVED | `ea0a81da-2474-4870-b3dc-4f1d6900f8a5` | Impostor guesses and card controls (3bf6a46) |
 | 2026-12-12 19:01:47 | REMOVED | `87daa930-b880-49a6-80f0-84af05632c49` | Remove rules button icon (b6c3706) |
 | 2026-12-12 14:52:52 | REMOVED | `698b5e98-5c73-4f69-bb4b-740216e7aba3` | Local pass-and-play redesign and reset (a20e023) |
