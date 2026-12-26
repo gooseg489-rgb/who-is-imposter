@@ -222,6 +222,31 @@ test('each theme uses a single catalog of distinct cards with both translations'
     assert.ok(awkward.cards.some(card => cardText(card, 'ru') === 'Пердануть в лифте'));
 });
 
+test('only the host sets the pool size and the impostor sees that round’s pool', async t => {
+    const { client } = await setup(t);
+    const { clients } = await roomOfThree(client);
+    const [host, guest] = clients;
+    const catalog = categories[0].cards;
+    guest.send('wordLimit', { count: 3 });
+    assert.match((await guest.wait(m => m.type === 'error')).message, /хосту/);
+    host.send('wordLimit', { count: catalog.length + 1 });
+    assert.match((await host.wait(m => m.type === 'error')).message, /пределах/);
+    for (const [round, count] of [[1, null], [2, 3]]) {
+        host.send('wordLimit', { count });
+        host.send('start');
+        const states = await Promise.all(clients.map(c => c.wait(m => m.phase === 'playing' && m.round === round)));
+        const pool = states.find(state => state.ownCard.role === 'imposter').wordPool;
+        assert.equal(pool.length, count ?? catalog.length);
+        assert.equal(new Set(pool).size, pool.length);
+        assert.ok(pool.every(word => catalog.includes(word)));
+        for (const civilian of states.filter(state => state.ownCard.role === 'civilian')) {
+            assert.equal(civilian.wordPool, null);
+            assert.ok(pool.includes(civilian.ownCard.word));
+        }
+        host.send('reset');
+    }
+});
+
 test('the winner is the players for a unique top-voted impostor, and the impostor for a tie or a wrong target', async t => {
     const { client } = await setup(t);
     const { clients } = await roomOfThree(client);

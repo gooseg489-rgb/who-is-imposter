@@ -55,7 +55,9 @@ function createGameServer({ disconnectGrace = 60000 } = {}) {
         send(recipient.ws, {
             type: 'state', code: room.code, hostId: room.hostId,
             phase: room.phase, round: room.round, category: room.category, roundCategory: room.roundCategory, language,
-            notice: room.notice, selfId: recipient.id,
+            notice: room.notice, selfId: recipient.id, wordLimit: room.wordLimit ?? null,
+            wordPool: room.phase === 'playing' && recipient.card.role === 'imposter'
+                ? room.roundPool.map(card => cardText(card, language)) : null,
             playerOrder: room.phase === 'lobby' ? null : room.playerOrder,
             players: room.players.map(p => ({
                 id: p.id, name: p.name, avatar: p.avatar, online: !!p.ws,
@@ -220,11 +222,23 @@ function createGameServer({ disconnectGrace = 60000 } = {}) {
                     player.ws = null; remove(room, player); player = null; room = null;
                     send(ws, { type: 'left' }); return;
                 }
-                if (['category', 'start', 'reset'].includes(msg.type) && room.hostId !== player.id) throw Error('Это действие доступно только хосту.');
+                if (['category', 'wordLimit', 'start', 'reset'].includes(msg.type) && room.hostId !== player.id) throw Error('Это действие доступно только хосту.');
                 switch (msg.type) {
-                    case 'category':
-                        if (!categories.some(c => c.id === msg.category)) throw Error('Неизвестная тема.');
-                        room.category = msg.category; break;
+                    case 'category': {
+                        const category = categories.find(c => c.id === msg.category);
+                        if (!category) throw Error('Неизвестная тема.');
+                        room.category = category.id;
+                        if (room.wordLimit > category.cards.length) room.wordLimit = null;
+                        break;
+                    }
+                    case 'wordLimit': {
+                        const max = categories.find(c => c.id === room.category).cards.length;
+                        if (msg.count !== null && (!Number.isInteger(msg.count) || msg.count < 1 || msg.count > max)) {
+                            throw Error('Количество слов должно быть в пределах выбранной темы.');
+                        }
+                        room.wordLimit = msg.count;
+                        break;
+                    }
                     case 'language':
                         if (!['ru', 'en'].includes(msg.language)) throw Error('Неизвестный язык слов.');
                         player.language = msg.language;
@@ -235,7 +249,10 @@ function createGameServer({ disconnectGrace = 60000 } = {}) {
                         if (room.players.length < 3 || room.players.some(p => !p.ws)) throw Error('Нужны от 3 до 8 подключённых игроков.');
                         room.roundCategory = room.category;
                         room.playerOrder = shuffleRoundOrder(room.players.map(player => player.id), room.playerOrder, randomInt);
-                        const pool = categories.find(c => c.id === room.roundCategory).cards;
+                        const cards = categories.find(c => c.id === room.roundCategory).cards;
+                        const pool = room.wordLimit && room.wordLimit < cards.length
+                            ? shuffleRoundOrder(cards, [], randomInt).slice(0, room.wordLimit) : cards;
+                        room.roundPool = pool;
                         const word = pool[randomInt(pool.length)], imposter = randomInt(room.players.length);
                         room.players.forEach((p, i) => {
                             resetPlayerRound(p);

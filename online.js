@@ -9,6 +9,7 @@
     const guessDialog = $('guessDialog');
     const guessReview = $('guessReview');
     const notesPanel = $('imposterNotes');
+    const wordLimitInput = $('wordLimit');
     const wordsList = $('imposterWords');
     const notesStorage = 'imposter-word-notes';
     let notesKey = '', notesLanguage, wordMarks = {};
@@ -216,6 +217,12 @@
         $('roomHeadingLabel').textContent = t($('roomHeadingLabel').dataset.i18n);
         const connected = socket?.readyState === WebSocket.OPEN;
         onlineCategory.disabled = !host || !connected;
+        const nextTheme = categories.find(category => category.id === state.category);
+        wordLimitInput.max = nextTheme.cards.length;
+        wordLimitInput.placeholder = t('allThemeWords', { count: nextTheme.cards.length });
+        wordLimitInput.disabled = !host || !connected;
+        if (document.activeElement !== wordLimitInput) wordLimitInput.value = state.wordLimit ?? '';
+
         document.querySelector('label[for="onlineCategory"]').textContent = t(inLobby ? 'roundTheme' : 'nextRoundTheme');
         const activeTheme = categories.find(category => category.id === state.roundCategory);
         $('activeTheme').classList.toggle('hidden', !activeTheme);
@@ -466,29 +473,24 @@
         container.append(badge);
     }
 
-    function showNotesView(view) {
-        $('roomPanel').dataset.notesView = view;
-        $('showRoundPlayers').setAttribute('aria-pressed', String(view === 'players'));
-        $('showRoundWords').setAttribute('aria-pressed', String(view === 'words'));
-    }
-
     function renderImposterNotes(theme) {
-        const roomPanel = $('roomPanel');
-        const available = theme && state?.phase === 'playing' && state.ownCard?.role === 'imposter';
-        notesPanel.hidden = !available;
-        $('notesViews').hidden = !available;
-        if (!available) {
-            delete roomPanel.dataset.notesView;
-            wordsList.replaceChildren();
-            notesKey = '';
-            wordMarks = {};
+        const pool = state?.wordPool;
+        $('showRoundWords').hidden = !pool;
+        if (!pool) {
+            notesPanel.close();
+            if (notesKey) {
+                wordsList.replaceChildren();
+                notesKey = '';
+                wordMarks = {};
+            }
             try { sessionStorage.removeItem(notesStorage); } catch {}
             return;
         }
 
         const key = `${state.code}:${state.selfId}:${state.round}:${theme.id}`;
         const newRound = key !== notesKey;
-        if (!newRound && notesLanguage === interfaceLanguage) return;
+        const language = `${state.language}:${interfaceLanguage}`;
+        if (!newRound && notesLanguage === language) return;
         if (newRound) {
             notesKey = key;
             wordMarks = {};
@@ -496,13 +498,12 @@
                 const stored = JSON.parse(sessionStorage.getItem(notesStorage));
                 if (stored?.key === key && stored.marks && typeof stored.marks === 'object') wordMarks = stored.marks;
             } catch {}
-            showNotesView('players');
+            notesPanel.close();
         }
-        notesLanguage = interfaceLanguage;
+        notesLanguage = language;
         const top = newRound ? 0 : wordsList.scrollTop;
-        $('imposterNotesHeading').textContent = `${themeName(theme, interfaceLanguage)} (${theme.cards.length})`;
-        wordsList.replaceChildren(...theme.cards.map((card, index) => {
-            const text = cardText(card, interfaceLanguage);
+        $('imposterNotesHeading').textContent = `${themeName(theme, interfaceLanguage)} (${pool.length})`;
+        wordsList.replaceChildren(...pool.map((text, index) => {
             const row = document.createElement('li');
             const word = document.createElement('span');
             word.className = 'imposter-word';
@@ -559,6 +560,7 @@
         if (guessKey !== key) {
             guessKey = key;
             playerMarksDialog.close();
+            notesPanel.close();
             guessReview.showModal();
         }
     }
@@ -776,8 +778,14 @@
         send('guess', { round: state.round, answer: $('guessInput').value.trim() });
     };
     $('openGuessReview').onclick = () => guessReview.showModal();
-    $('showRoundPlayers').onclick = () => showNotesView('players');
-    $('showRoundWords').onclick = () => showNotesView('words');
+    $('showRoundWords').onclick = () => notesPanel.showModal();
+    notesPanel.onclick = event => {
+        if (event.target === notesPanel) notesPanel.close();
+    };
+    wordLimitInput.onchange = () => {
+        if (!wordLimitInput.reportValidity()) return;
+        send('wordLimit', { count: wordLimitInput.value === '' ? null : wordLimitInput.valueAsNumber });
+    };
     $('acceptGuess').onclick = () => send('judgeGuess', { round: state.round, correct: true });
     $('rejectGuess').onclick = () => send('judgeGuess', { round: state.round, correct: false });
     for (const [mode, button] of Object.entries(modeButtons)) {
@@ -802,8 +810,9 @@
         }
         send('join', { name: $('guestName').value.trim(), code, language: preferredLanguage, avatar: chosenAvatar });
     });
-    $('startRound').onclick = () => send('start');
+    $('startRound').onclick = () => { if (wordLimitInput.reportValidity()) send('start'); };
     $('nextRound').onclick = () => {
+        if (!wordLimitInput.reportValidity()) return;
         const ready = state.players.length >= 3 && state.players.every(player => player.online);
         send(ready ? 'start' : 'reset');
     };
