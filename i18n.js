@@ -31,6 +31,10 @@ const messages = {
     yourGuess: ['Твой ответ', 'Your guess'],
     submitGuess: ['Отправить ответ', 'Submit guess'],
     imposterGuess: ['Ответ импостера', 'Impostor’s guess'],
+    waitingForGuess: ['Импостер даёт ответ…', 'The impostor is guessing…'],
+    yourGuessTurn: ['Твой ход', 'Your turn'],
+    giveGuess: ['Дать ответ', 'Make a guess'],
+    requiredGuessHint: ['Большинство сделало выбор. Время на ответ не ограничено.', 'The majority has voted. Take as much time as you need.'],
     guessReference: ['Слово раунда — {word}', 'Round word — {word}'],
     guessProgress: ['Решения мирных {ready}/{total}', 'Civilian decisions {ready}/{total}'],
     majorityLabel: ['Решение большинства через', 'Majority decision in'],
@@ -102,9 +106,10 @@ const messages = {
     ruleOne: ['Посмотри карточку. Импостер не знает слово.', 'Check your card. The impostor doesn’t know the word.'],
     ruleTwo: ['Дай подсказку, не называя слово.', 'Give a clue without saying the word.'],
     ruleThree: ['У каждого один голос. В сетевой игре ещё можно отмечать подозреваемых.', 'Everyone gets one vote. Online, you can also mark anyone you suspect.'],
-    ruleWin: ['Мирные побеждают, если импостер один набрал больше всех голосов. При ничьей или неверном выборе побеждает импостер.', 'The civilians win if the impostor alone gets the most votes. A tie or a wrong choice means the impostor wins.'],
-    ruleGuess: ['В сетевом раунде импостер может один раз угадать слово. Если большинство мирных засчитает ответ, выигрывает импостер. Иначе выигрывают мирные.', 'In online play, the impostor can guess the word once. The impostor wins if most civilians accept the guess. Otherwise, the civilians win.'],
-    ruleMajority: ['В сети, когда больше половины игроков выбрали одного человека или больше половины мирных одинаково оценили ответ, у остальных есть ещё 10 секунд. Если проголосовали все, итог появится сразу.', 'Online, once more than half of all players vote for one person or more than half of the civilians agree on a guess, the rest have 10 seconds to vote. The round ends immediately if everyone votes.'],
+    ruleWin: ['Если голосование завершилось без ответа импостера, мирные побеждают, когда он один набрал больше всех голосов. При ничьей или неверном выборе побеждает импостер.', 'If voting ends without a guess, the civilians win if the impostor alone gets the most votes. A tie or a wrong choice means the impostor wins.'],
+    ruleGuess: ['В сети импостер может сам дать один ответ. Если больше половины игроков выбрали одного человека, ответ становится обязательным. Время не ограничено.', 'Online, the impostor can volunteer one guess. If more than half the players vote for the same person, the impostor must guess. There is no time limit.'],
+    ruleGuessWinner: ['Импостер побеждает, если большинство игроков выбрало мирного или большинство мирных засчитало ответ. В остальных случаях после оценки ответа побеждают мирные.', 'The impostor wins if most players voted out a civilian or most civilians accepted the guess. Otherwise, the civilians win the review.'],
+    ruleMajority: ['Когда больше половины мирных засчитали или отклонили ответ, у остальных есть ещё 10 секунд. Если проголосовали все, итог появится сразу.', 'Once most civilians agree to accept or reject the guess, the rest have 10 seconds. The round ends immediately when everyone has responded.'],
     playersWin: ['Мирные победили', 'The civilians win'],
     impostorWins: ['Импостер победил', 'The impostor wins'],
     chooseAvatar: ['Все аватары', 'All avatars'],
@@ -170,6 +175,7 @@ const serverMessages = new Map([
     ['Ответ могут оценивать только мирные.', 'Only civilians can judge the guess.'],
     ['Решение уже зафиксировано.', 'Your decision is already locked.'],
     ['Сначала оцените ответ импостера.', 'Judge the impostor’s guess first.'],
+    ['Дождитесь ответа импостера.', 'Wait for the impostor’s guess.'],
     ['Этот аватар уже занят.', 'This avatar is taken. Pick another or choose random.']
 ]);
 
