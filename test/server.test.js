@@ -276,6 +276,34 @@ test('the winner is the players for a unique top-voted impostor, and the imposto
     }
 });
 
+test('the second avatar sheet extends the original selection and survives reconnects', async t => {
+    assert.deepEqual(avatars.slice(0, 20), [
+        '🐱', '🐶', '🦊', '🐻', '🐼', '🐸', '🦝', '🐰', '🦉', '🐥',
+        '🦆', '🐙', '🦔', '🦈', '🦭', '🤡', '👻', '💀', '🗿', '🐲'
+    ]);
+    assert.equal(avatars.length, 40);
+    assert.equal(new Set(avatars).size, avatars.length);
+    const { client, origin } = await setup(t);
+    const sheet = await fetch(origin + '/party-avatars-2.png');
+    assert.equal(sheet.status, 200);
+    assert.equal(sheet.headers.get('content-type'), 'image/png');
+    const png = Buffer.from(await sheet.arrayBuffer());
+    assert.equal(png.readUInt32BE(16) / 5, png.readUInt32BE(20) / 4);
+
+    const host = await client();
+    host.send('create', { name: 'Host', avatar: 'pig' });
+    const { code, token } = await host.wait(m => m.type === 'session');
+    const guest = await client();
+    guest.send('join', { code, name: 'Guest', avatar: 'unicorn' });
+    await guest.wait(m => m.type === 'session');
+    host.ws.close();
+    await once(host.ws, 'close');
+    const replacement = await client();
+    replacement.send('resume', { code, token });
+    const state = await replacement.wait(m => m.type === 'state');
+    assert.deepEqual(state.players.map(p => p.avatar), ['pig', 'unicorn']);
+});
+
 test('avatar availability is public and updates when a competing player joins or leaves', async t => {
     const { client } = await setup(t);
     const [host, guest, watcher] = [await client(), await client(), await client()];
