@@ -73,7 +73,7 @@ function createGameServer({ disconnectGrace = 60000, majorityClock = { now: Date
                 latencyMs: p.ws?.latencyMs ?? null, suspectIds: p.suspectIds, voteId: p.voteId
             })),
             ownCard: room.phase === 'lobby' ? null : visibleCard(recipient.card, language),
-            awaitingGuess: room.phase === 'playing' && !!room.requiredTargetId && !room.guess,
+            awaitingGuess: room.awaitingGuess,
             majority: room.majority ? { deadline: room.majority.deadline, serverNow: majorityClock.now() } : null,
             guess: room.guess ? {
                 text: room.guess.text,
@@ -113,13 +113,14 @@ function createGameServer({ disconnectGrace = 60000, majorityClock = { now: Date
         room.majority = null;
     }
 
-    function recordVote(room, player, targetId) {
+    function recordVote(room, player, target) {
         if (player.voteId) throw Error('Голос уже зафиксирован.');
-        player.voteId = targetId;
+        player.voteId = target.id;
         // Check the newly voted target first, even if this was the last vote.
-        const votes = room.players.filter(p => p.voteId === targetId).length;
+        const votes = room.players.filter(p => p.voteId === target.id).length;
         if (votes > room.players.length / 2) {
-            room.requiredTargetId = targetId;
+            if (target.card.role === 'civilian') return finishRound(room);
+            room.awaitingGuess = true;
             room.bondOffers = [];
         } else if (room.players.every(p => p.voteId)) {
             finishRound(room);
@@ -173,9 +174,7 @@ function createGameServer({ disconnectGrace = 60000, majorityClock = { now: Date
         const mostVotes = Math.max(...room.results.map(result => result.votes));
         const leaders = room.results.filter(result => result.votes === mostVotes);
         const voteWinner = leaders.length === 1 && leaders[0].card.role === 'imposter' ? 'players' : 'imposter';
-        // A forced guess can save a caught impostor. Voting out a civilian still loses.
-        const target = room.results.find(p => p.id === room.requiredTargetId);
-        room.winner = target?.card.role === 'civilian' ? 'imposter' : (guessWinner ?? voteWinner);
+        room.winner = guessWinner ?? voteWinner;
         room.phase = 'revealed';
     }
 
@@ -192,7 +191,7 @@ function createGameServer({ disconnectGrace = 60000, majorityClock = { now: Date
         if (room.phase === 'playing') {
             room.phase = 'lobby';
             room.roundCategory = null;
-            room.requiredTargetId = null;
+            room.awaitingGuess = false;
             room.guess = null;
             room.notice = 'Игрок вышел. Раунд отменён, хост может начать новый.';
             room.players.forEach(resetPlayerRound);
@@ -257,7 +256,7 @@ function createGameServer({ disconnectGrace = 60000, majorityClock = { now: Date
                         if (rooms.size >= 500) throw Error('Сервер заполнен. Попробуйте позже.');
                         let code;
                         do { code = randomBytes(3).toString('hex').toUpperCase(); } while (rooms.has(code));
-                        room = { code, players: [], phase: 'lobby', category: categories[0].id, roundCategory: null, round: 0, notice: '', results: null, winner: null, guess: null };
+                        room = { code, players: [], phase: 'lobby', category: categories[0].id, roundCategory: null, round: 0, notice: '', results: null, winner: null, guess: null, awaitingGuess: false };
                         rooms.set(code, room);
                     } else {
                         room = rooms.get(typeof msg.code === 'string' ? msg.code.toUpperCase() : '');
@@ -335,7 +334,7 @@ function createGameServer({ disconnectGrace = 60000, majorityClock = { now: Date
                         room.results = null;
                         room.winner = null;
                         room.guess = null;
-                        room.requiredTargetId = null;
+                        room.awaitingGuess = false;
                         room.bonds = [];
                         room.bondOffers = [];
                         room.phase = 'playing'; room.round++; room.notice = ''; break;
@@ -345,7 +344,7 @@ function createGameServer({ disconnectGrace = 60000, majorityClock = { now: Date
                     case 'answerBond': {
                         if (room.phase !== 'playing' || msg.round !== room.round) throw Error('Этот раунд уже завершён.');
                         if (room.guess) throw Error('Сначала оцените ответ импостера.');
-                        if (room.requiredTargetId) throw Error('Дождитесь ответа импостера.');
+                        if (room.awaitingGuess) throw Error('Дождитесь ответа импостера.');
                         const other = room.players.find(p => p.id === msg.targetId && p !== player);
                         if (!other) throw Error('Выбери другого игрока.');
                         const matchesPair = pair => pair.includes(player.id) && pair.includes(other.id);
@@ -376,6 +375,7 @@ function createGameServer({ disconnectGrace = 60000, majorityClock = { now: Date
                             if (room.guess) throw Error('Ответ уже отправлен.');
                             const answer = typeof msg.answer === 'string' ? msg.answer.trim() : '';
                             if (!answer || answer.length > 80) throw Error('Введи ответ длиной от 1 до 80 символов.');
+                            room.awaitingGuess = false;
                             room.guess = { text: answer, decisions: new Map(), total: room.players.length - 1 };
                         } else {
                             if (!room.guess || player.card.role !== 'civilian' || typeof msg.correct !== 'boolean') throw Error('Ответ могут оценивать только мирные.');
@@ -390,10 +390,9 @@ function createGameServer({ disconnectGrace = 60000, majorityClock = { now: Date
                     case 'vote': {
                         if (room.phase !== 'playing' || msg.round !== room.round) throw Error('Этот раунд уже завершён.');
                         if (room.guess) throw Error('Сначала оцените ответ импостера.');
-                        if (room.requiredTargetId) throw Error('Дождитесь ответа импостера.');
-                        if (msg.targetId === player.id || !room.players.some(p => p.id === msg.targetId)) {
-                            throw Error('Выбери другого игрока.');
-                        }
+                        if (room.awaitingGuess) throw Error('Дождитесь ответа импостера.');
+                        const target = room.players.find(p => p.id === msg.targetId && p !== player);
+                        if (!target) throw Error('Выбери другого игрока.');
                         if (msg.type === 'suspect') {
                             if (player.suspectIds.includes(msg.targetId)) {
                                 player.suspectIds = player.suspectIds.filter(id => id !== msg.targetId);
@@ -401,7 +400,7 @@ function createGameServer({ disconnectGrace = 60000, majorityClock = { now: Date
                                 player.suspectIds.push(msg.targetId);
                             }
                         } else {
-                            recordVote(room, player, msg.targetId);
+                            recordVote(room, player, target);
                         }
                         break;
                     }
@@ -409,7 +408,7 @@ function createGameServer({ disconnectGrace = 60000, majorityClock = { now: Date
                         clearMajority(room);
                         room.phase = 'lobby'; room.notice = ''; room.results = null; room.winner = null; room.roundCategory = null;
                         room.guess = null;
-                        room.requiredTargetId = null;
+                        room.awaitingGuess = false;
                         room.players.forEach(resetPlayerRound); break;
                     default: throw Error('Неизвестное действие.');
                 }
