@@ -140,9 +140,10 @@ function themeOptions(language) {
 }
 
 function setAvatarArt(element, emoji) {
-    const index = avatars.indexOf(emoji);
-    const tile = Math.max(index, 0);
-    element.dataset.avatarIndex = String(tile);
+    const index = Math.max(avatars.indexOf(emoji), 0);
+    const tile = index % 20;
+    element.dataset.avatarIndex = String(index);
+    element.classList.toggle('avatar-sheet-2', index >= 20);
     element.style.setProperty('--avatar-x', `${(tile % 5) * 25}%`);
     element.style.setProperty('--avatar-y', `${Math.floor(tile / 5) * 100 / 3}%`);
     element.textContent = emoji;

@@ -1262,7 +1262,9 @@ function shuffleRoundOrder(ids, previous = ids, randomIndex = limit => Math.floo
 
 const avatars = [
   '🐱', '🐶', '🦊', '🐻', '🐼', '🐸', '🦝', '🐰', '🦉', '🐥',
-  '🦆', '🐙', '🦔', '🦈', '🦭', '🤡', '👻', '💀', '🗿', '🐲'
+  '🦆', '🐙', '🦔', '🦈', '🦭', '🤡', '👻', '💀', '🗿', '🐲',
+  'pig', 'capybara', 'hamster', 'shiba', 'goat', 'parrot', 'axolotl', 'penguin', 'sloth', 'monkey',
+  'knight', 'robot', 'alien', 'devil', 'ninja', 'mushroom', 'cactus', 'walrus', 'lion', 'unicorn'
 ];
 
 if (typeof module !== 'undefined') module.exports = { categories, cardText, avatars, shuffleRoundOrder };

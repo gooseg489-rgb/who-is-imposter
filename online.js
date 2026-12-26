@@ -281,7 +281,12 @@
         ['Панда', 'Panda'], ['Лягушка', 'Frog'], ['Енот', 'Raccoon'], ['Кролик', 'Rabbit'],
         ['Сова', 'Owl'], ['Цыплёнок', 'Chick'], ['Утка', 'Duck'], ['Осьминог', 'Octopus'],
         ['Ёж', 'Hedgehog'], ['Акула', 'Shark'], ['Тюлень', 'Seal'], ['Клоун', 'Clown'],
-        ['Призрак', 'Ghost'], ['Череп', 'Skull'], ['Моаи', 'Moai'], ['Дракон', 'Dragon']
+        ['Призрак', 'Ghost'], ['Череп', 'Skull'], ['Моаи', 'Moai'], ['Дракон', 'Dragon'],
+        ['Поросёнок', 'Piglet'], ['Капибара', 'Capybara'], ['Хомяк', 'Hamster'], ['Сиба-ину', 'Shiba Inu'],
+        ['Козёл', 'Goat'], ['Попугай-пират', 'Pirate parrot'], ['Аксолотль', 'Axolotl'], ['Пингвин-агент', 'Agent penguin'],
+        ['Ленивец', 'Sloth'], ['Обезьянка в наушниках', 'Monkey in headphones'], ['Рыцарь', 'Knight'], ['Робот', 'Robot'],
+        ['Пришелец', 'Alien'], ['Чертёнок', 'Little devil'], ['Ниндзя', 'Ninja'], ['Гриб', 'Mushroom'],
+        ['Кактус', 'Cactus'], ['Морж', 'Walrus'], ['Лев', 'Lion'], ['Единорог', 'Unicorn']
     ];
 
     function avatarName(emoji) {
@@ -749,9 +754,9 @@
                 const details = document.createElement('div');
                 details.className = 'player-details';
                 details.append(
-                    markGroup(player, 'vote-mark', 'voteMarks', 'vote'),
-                    markGroup(player, 'suspect-mark', 'suspicionMarks', 'suspect'),
-                    markGroup(player, 'bonds', 'bonds', 'offerBond')
+                    markGroup(player, 'vote-mark', 'voteMarks'),
+                    markGroup(player, 'suspect-mark', 'suspicionMarks'),
+                    markGroup(player, 'bonds', 'bonds')
                 );
                 li.append(details);
             }
@@ -770,17 +775,20 @@
         if (playing) highlightPerson();
     }
 
-    function markGroup(player, kind, label, action) {
+    function markGroup(player, kind, label) {
         const people = playersForDetails(player.id, kind);
         const strip = document.createElement('button');
         strip.type = 'button';
         strip.className = `player-mark ${kind}`;
         strip.dataset.kind = kind;
-        strip.append(actionIcon(action));
+        const total = document.createElement('span');
+        total.className = 'mark-total';
+        total.textContent = String(people.length);
+        strip.append(total);
         if (!people.length) {
             strip.disabled = true;
-            strip.setAttribute('aria-label', `${t(label)} · 0`);
-            strip.append('0');
+            strip.title = `${t(label)} · 0`;
+            strip.setAttribute('aria-label', strip.title);
             return strip;
         }
         strip.setAttribute('aria-label', t('showMarks', { group: t(label), name: player.name, count: people.length }));
