@@ -218,10 +218,15 @@
         const connected = socket?.readyState === WebSocket.OPEN;
         onlineCategory.disabled = !host || !connected;
         const nextTheme = categories.find(category => category.id === state.category);
-        wordLimitInput.max = nextTheme.cards.length;
+        const categoryChanged = wordLimitInput.dataset.category !== state.category;
+        wordLimitInput.dataset.category = state.category;
+        wordLimitInput.dataset.max = nextTheme.cards.length;
         wordLimitInput.placeholder = t('allThemeWords', { count: nextTheme.cards.length });
         wordLimitInput.disabled = !host || !connected;
-        if (document.activeElement !== wordLimitInput) wordLimitInput.value = state.wordLimit ?? '';
+        if (categoryChanged || (document.activeElement !== wordLimitInput && wordLimitInput.getAttribute('aria-invalid') !== 'true')) {
+            wordLimitInput.value = state.wordLimit ?? '';
+        }
+        validateWordLimit();
 
         document.querySelector('label[for="onlineCategory"]').textContent = t(inLobby ? 'roundTheme' : 'nextRoundTheme');
         const activeTheme = categories.find(category => category.id === state.roundCategory);
@@ -503,8 +508,13 @@
         notesLanguage = language;
         const top = newRound ? 0 : wordsList.scrollTop;
         $('imposterNotesHeading').textContent = `${themeName(theme, interfaceLanguage)} (${pool.length})`;
-        wordsList.replaceChildren(...pool.map((text, index) => {
+        function compareWords(a, b) {
+            return Number(a.dataset.mark === 'reject') - Number(b.dataset.mark === 'reject')
+                || Number(a.dataset.wordIndex) - Number(b.dataset.wordIndex);
+        }
+        const rows = pool.map((text, index) => {
             const row = document.createElement('li');
+            row.dataset.wordIndex = index;
             const word = document.createElement('span');
             word.className = 'imposter-word';
             word.textContent = text;
@@ -518,9 +528,15 @@
                 button.title = t(label, { word: text });
                 button.setAttribute('aria-label', button.title);
                 button.onclick = () => {
+                    const wasRejected = wordMarks[index] === 'reject';
                     if (wordMarks[index] === value) delete wordMarks[index];
                     else wordMarks[index] = value;
                     update();
+                    if (wasRejected !== (wordMarks[index] === 'reject')) {
+                        const successor = [...wordsList.children].find(other => other !== row && compareWords(row, other) < 0);
+                        wordsList.insertBefore(row, successor ?? null);
+                        button.focus({ preventScroll: true });
+                    }
                     try { sessionStorage.setItem(notesStorage, JSON.stringify({ key, marks: wordMarks })); } catch {}
                 };
                 return button;
@@ -532,7 +548,8 @@
             row.append(...actions);
             update();
             return row;
-        }));
+        });
+        wordsList.replaceChildren(...rows.sort(compareWords));
         wordsList.scrollTop = top;
     }
 
@@ -782,9 +799,19 @@
     notesPanel.onclick = event => {
         if (event.target === notesPanel) notesPanel.close();
     };
+    function validateWordLimit() {
+        const value = wordLimitInput.value.trim();
+        const max = Number(wordLimitInput.dataset.max);
+        const valid = value === '' || (/^\d+$/.test(value) && Number(value) >= 1 && Number(value) <= max);
+        wordLimitInput.setAttribute('aria-invalid', String(!valid));
+        $('wordLimitError').textContent = valid ? '' : t('wordLimitRange', { max });
+        return valid;
+    }
+    wordLimitInput.oninput = validateWordLimit;
     wordLimitInput.onchange = () => {
-        if (!wordLimitInput.reportValidity()) return;
-        send('wordLimit', { count: wordLimitInput.value === '' ? null : wordLimitInput.valueAsNumber });
+        if (!validateWordLimit()) return;
+        const value = wordLimitInput.value.trim();
+        send('wordLimit', { count: value === '' ? null : Number(value) });
     };
     $('acceptGuess').onclick = () => send('judgeGuess', { round: state.round, correct: true });
     $('rejectGuess').onclick = () => send('judgeGuess', { round: state.round, correct: false });
@@ -810,9 +837,9 @@
         }
         send('join', { name: $('guestName').value.trim(), code, language: preferredLanguage, avatar: chosenAvatar });
     });
-    $('startRound').onclick = () => { if (wordLimitInput.reportValidity()) send('start'); };
+    $('startRound').onclick = () => { if (validateWordLimit()) send('start'); };
     $('nextRound').onclick = () => {
-        if (!wordLimitInput.reportValidity()) return;
+        if (!validateWordLimit()) return;
         const ready = state.players.length >= 3 && state.players.every(player => player.online);
         send(ready ? 'start' : 'reset');
     };

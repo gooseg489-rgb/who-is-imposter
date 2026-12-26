@@ -348,6 +348,32 @@ input::placeholder { color: var(--muted); }
 .guess-reference, .guess-result { margin-block: .55rem; overflow-wrap: anywhere; }
 .word-limit-field { margin-top: .6rem; }
 .word-limit-field input { width: min(100%, 14rem); }
+.word-limit-field input[aria-invalid="true"] { border-color: var(--red); }
+.word-limit-error { font-size: .75rem; }
+#roomPanel .word-drawer-toggle {
+    position: fixed;
+    z-index: 3;
+    top: 50%;
+    right: 0;
+    translate: 0 -50%;
+    display: grid;
+    place-items: center;
+    width: 1.85rem;
+    min-height: 3.6rem;
+    padding: 0;
+    border-radius: .85rem 0 0 .85rem;
+    border-right: 0;
+    background: var(--violet-deep);
+    color: white;
+}
+.word-drawer-toggle::before {
+    content: "";
+    width: .55rem;
+    aspect-ratio: 1;
+    border-left: 2px solid currentColor;
+    border-bottom: 2px solid currentColor;
+    transform: translateX(.12rem) rotate(45deg);
+}
 .imposter-notes {
     position: fixed;
     inset: 0;
@@ -368,7 +394,7 @@ input::placeholder { color: var(--muted); }
     inset: 0 0 0 auto;
     display: flex;
     flex-direction: column;
-    width: min(92%, 29rem);
+    width: min(96%, 37rem);
     gap: .42rem;
     padding: .7rem;
     border-inline-start: 2px solid var(--line);
@@ -389,6 +415,10 @@ input::placeholder { color: var(--muted); }
 .imposter-words {
     flex: 1 1 auto;
     min-height: 0;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-content: start;
+    gap: .28rem;
     list-style: none;
     margin: 0;
     padding: .14rem .3rem;
@@ -401,19 +431,18 @@ input::placeholder { color: var(--muted); }
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto auto;
     align-items: center;
-    gap: .25rem;
-    min-height: 2.55rem;
-    padding: .18rem .28rem .18rem .55rem;
+    gap: .17rem;
+    min-height: 2.2rem;
+    padding: .14rem .2rem .14rem .38rem;
     border: 1px solid var(--line);
     border-radius: .75rem;
     background: var(--surface);
-    font-size: .85rem;
+    font-size: .76rem;
 }
-.imposter-words li + li { margin-top: .28rem; }
 .imposter-word { overflow-wrap: anywhere; }
 .word-mark-button {
-    width: 1.9rem;
-    min-height: 1.9rem;
+    width: 1.55rem;
+    min-height: 1.7rem;
     padding: 0;
     border: 1px solid var(--line);
     border-radius: .5rem;

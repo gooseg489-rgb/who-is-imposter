@@ -139,7 +139,8 @@
                             </div>
                             <div class="field word-limit-field">
                                 <label for="wordLimit" data-i18n="wordLimit">Количество слов</label>
-                                <input id="wordLimit" type="number" inputmode="numeric" min="1" step="1" autocomplete="off">
+                                <input id="wordLimit" type="text" inputmode="numeric" autocomplete="off" aria-describedby="wordLimitError">
+                                <p id="wordLimitError" class="word-limit-error error" aria-live="polite"></p>
                             </div>
                         </div>
                         <button id="startRound" class="primary start-round" type="button" data-i18n="startRound">Начать игру</button>
@@ -160,7 +161,7 @@
                             <button id="leaveRoom" class="quiet" type="button" data-i18n="leaveRoom">Выйти из комнаты</button>
                             <button id="nextRound" class="primary hidden" type="button" data-i18n="nextRound">Следующий раунд</button>
                             <button id="openGuess" class="primary hidden" type="button" aria-haspopup="dialog" data-i18n="guessWord">Угадать слово</button>
-                            <button id="showRoundWords" class="secondary" type="button" aria-haspopup="dialog" aria-controls="imposterNotes" data-i18n="imposterWords" hidden>Слова темы</button>
+                            <button id="showRoundWords" class="word-drawer-toggle" type="button" aria-haspopup="dialog" aria-controls="imposterNotes" aria-label="Слова темы" data-i18n-label="imposterWords" hidden></button>
                             <button id="openGuessReview" class="secondary hidden" type="button" aria-haspopup="dialog" data-i18n="imposterGuess">Ответ импостера</button>
                         </div>
                         <dialog id="imposterNotes" class="imposter-notes" aria-labelledby="imposterNotesHeading">

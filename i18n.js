@@ -15,6 +15,7 @@ const messages = {
     guessWord: ['Угадать слово', 'Guess the word'],
     wordLimit: ['Количество слов', 'Number of words'],
     allThemeWords: ['Все слова ({count})', 'All words ({count})'],
+    wordLimitRange: ['Введи число от 1 до {max}', 'Enter a number from 1 to {max}'],
     imposterWords: ['Слова темы', 'Theme words'],
     wordFits: ['Подходит — {word}', 'Fits — {word}'],
     wordDoesNotFit: ['Не подходит — {word}', 'Doesn’t fit — {word}'],
