@@ -635,12 +635,14 @@
             button.disabled ||= pending || (!bonded && !target.online);
             button.classList.toggle('pending', pending);
         }
-        const icon = document.createElement('span');
-        icon.className = 'round-action-icon';
-        if (bonding) icon.classList.add('bond-icon');
-        icon.setAttribute('aria-hidden', 'true');
-        button.append(icon);
-        if (bonding) button.append(t(pending ? 'bondWaiting' : 'bond'));
+        if (bonding) {
+            button.append($('bondIcon').content.cloneNode(true));
+        } else {
+            const icon = document.createElement('span');
+            icon.className = 'round-action-icon';
+            icon.setAttribute('aria-hidden', 'true');
+            button.append(icon);
+        }
         button.onclick = () => {
             if (voting) {
                 for (const vote of playerList.querySelectorAll('[data-action="vote"]')) vote.disabled = true;
@@ -739,8 +741,8 @@
             }
             li.append(identity);
             if (playing && player.id !== self.id) {
-                li.append(cardAction('suspect', player, self, connected), cardAction('vote', player, self, connected),
-                    cardAction('offerBond', player, self, connected));
+                li.append(cardAction('suspect', player, self, connected), cardAction('offerBond', player, self, connected),
+                    cardAction('vote', player, self, connected));
             }
             const details = document.createElement('div');
             details.className = 'player-details';
@@ -773,10 +775,6 @@
     function bondPartners(player, partners) {
         const strip = document.createElement('div');
         strip.className = 'bond-partners';
-        const chain = document.createElement('span');
-        chain.className = 'round-action-icon bond-icon';
-        chain.setAttribute('aria-hidden', 'true');
-        strip.append(chain);
         for (const partner of partners) {
             const button = document.createElement('button');
             button.type = 'button';

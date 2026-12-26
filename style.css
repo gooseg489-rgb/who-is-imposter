@@ -205,8 +205,8 @@ input::placeholder { color: var(--muted); }
 }
 #roomPanel[data-phase="playing"] .player-identity { display: contents; }
 #roomPanel[data-phase="playing"] .player-identity > .player-avatar {
-    grid-area: 2 / 2;
-    font-size: min(var(--face-size), 100cqw - 2 * var(--action-size) - .85rem);
+    grid-area: 2 / 1 / 3 / -1;
+    font-size: min(var(--face-size), 100cqw);
 }
 .round-player-label {
     grid-area: 3 / 1 / 4 / -1;
@@ -234,13 +234,13 @@ input::placeholder { color: var(--muted); }
     line-height: 1;
 }
 .round-card-action[data-action="suspect"] {
-    grid-area: 2 / 1;
+    grid-area: 1 / 1;
     justify-self: end;
     margin-inline-end: .4rem;
     background: var(--suspect);
 }
 .round-card-action[data-action="vote"] {
-    grid-area: 2 / 3;
+    grid-area: 1 / 3;
     justify-self: start;
     margin-inline-start: .4rem;
     background: #a43555;
@@ -248,28 +248,53 @@ input::placeholder { color: var(--muted); }
     color: white;
 }
 .round-card-action[data-action="offerBond"] {
-    grid-area: 1 / 1 / 2 / -1;
-    display: inline-flex;
-    align-items: center;
-    gap: .34rem;
-    padding-inline: .62rem;
-    width: auto;
-    height: var(--action-size);
-    aspect-ratio: auto;
-    font-size: clamp(.8rem, 2dvh, 1rem);
-    color: var(--ink);
+    grid-area: 1 / 2;
+    position: relative;
     background: var(--lavender);
-    white-space: nowrap;
 }
+.bond-icon { width: 84%; pointer-events: none; }
 .round-card-action[data-action="offerBond"].pending {
     border-style: dashed;
-    opacity: .78;
+    opacity: 1;
 }
 .round-card-action[data-action="offerBond"][aria-pressed="true"] {
     background: var(--violet);
     color: white;
     border-color: #b892ef;
     box-shadow: inset 0 -3px #37186155;
+}
+.round-card-action[data-action="offerBond"]:is(.pending, [aria-pressed="true"])::before,
+.round-card-action[data-action="offerBond"]:is(.pending, [aria-pressed="true"])::after {
+    content: "";
+    position: absolute;
+    pointer-events: none;
+}
+.round-card-action[data-action="offerBond"]::before {
+    right: -5px;
+    top: -5px;
+    width: 14px;
+    height: 14px;
+    border: 1.5px solid #321d45;
+    border-radius: 50%;
+    background: #87efcc;
+}
+.round-card-action[data-action="offerBond"][aria-pressed="true"]::after {
+    right: -2px;
+    top: -1px;
+    width: 8px;
+    height: 5px;
+    border: solid #321d45;
+    border-width: 0 0 2px 2px;
+    transform: rotate(-45deg);
+}
+.round-card-action[data-action="offerBond"].pending::before { background: #ffda7e; }
+.round-card-action[data-action="offerBond"].pending::after {
+    right: -2px;
+    top: -2px;
+    width: 5px;
+    height: 5px;
+    border: solid #321d45;
+    border-width: 0 0 2px 2px;
 }
 .bond-decisions { display: flex; flex-wrap: wrap; gap: .55rem; }
 .round-card-action[aria-pressed="true"] {
@@ -286,21 +311,6 @@ input::placeholder { color: var(--muted); }
 }
 .round-action-icon::before,
 .round-action-icon::after { content: ""; position: absolute; }
-.bond-icon {
-    width: 1.35em;
-    color: currentColor;
-    transform: rotate(-40deg);
-}
-.bond-icon::before,
-.bond-icon::after {
-    top: 25%;
-    width: 59%;
-    height: 50%;
-    border: .15em solid currentColor;
-    border-radius: 1rem;
-}
-.bond-icon::before { left: 0; }
-.bond-icon::after { right: 0; }
 .round-card-action[data-action="suspect"] .round-action-icon::before {
     inset: 6% auto auto 6%;
     width: 67%;
@@ -357,7 +367,6 @@ input::placeholder { color: var(--muted); }
     width: 100%;
     color: var(--muted);
 }
-.bond-partners .bond-icon { font-size: 12px; }
 .bond-partner, .bond-more {
     display: grid;
     place-items: center;
@@ -382,7 +391,6 @@ input::placeholder { color: var(--muted); }
         --partner-size: clamp(24px, 20cqw, 32px);
         gap: clamp(1px, (100cqw - 110px) / 4, 3px);
     }
-    .bond-partners .bond-icon { font-size: 10px; }
     .bond-partner:nth-of-type(n + 4) { display: none; }
     .bond-more { display: grid; }
 }
