@@ -228,6 +228,16 @@ test('each theme uses a single catalog of distinct cards with both translations'
     assert.ok(awkward.cards.some(card => cardText(card, 'ru') === 'Пердануть в лифте'));
 });
 
+test('world brands keep their original names and food cards pair Russian and English dishes', () => {
+    const brands = categories.find(c => c.id === 'world-brands');
+    const food = categories.find(c => c.id === 'food');
+    assert.deepEqual([brands.name, brands.englishName], ['Мировые бренды', 'World Brands']);
+    assert.deepEqual([food.name, food.englishName], ['Еда', 'Food']);
+    assert.ok(brands.cards.includes('H&M') && brands.cards.every(card => typeof card === 'string'));
+    assert.ok(food.cards.every(card => Array.isArray(card) && card.length === 2));
+    assert.ok(food.cards.some(([ru, en]) => ru === 'Пицца' && en === 'Pizza'));
+});
+
 test('only the host sets the pool size and everyone sees the same round pool', async t => {
     const { client } = await setup(t);
     const { clients } = await roomOfThree(client);
