@@ -503,6 +503,7 @@
             return;
         }
 
+        const canMark = state.ownCard.role === 'imposter';
         const key = `${state.code}:${state.selfId}:${state.round}:${theme.id}`;
         const newRound = key !== notesKey;
         const language = `${state.language}:${interfaceLanguage}`;
@@ -511,25 +512,34 @@
             notesKey = key;
             wordMarks = {};
             try {
-                const stored = JSON.parse(sessionStorage.getItem(notesStorage));
-                if (stored?.key === key && stored.marks && typeof stored.marks === 'object') wordMarks = stored.marks;
+                if (canMark) {
+                    const stored = JSON.parse(sessionStorage.getItem(notesStorage));
+                    if (stored?.key === key && stored.marks && typeof stored.marks === 'object') wordMarks = stored.marks;
+                } else {
+                    sessionStorage.removeItem(notesStorage);
+                }
             } catch {}
             notesPanel.close();
         }
         notesLanguage = language;
         const top = newRound ? 0 : wordsList.scrollTop;
         $('imposterNotesHeading').textContent = `${themeName(theme, interfaceLanguage)} (${pool.length})`;
+        const collator = new Intl.Collator(state.language, { numeric: true });
         function compareWords(a, b) {
             return Number(a.dataset.mark === 'reject') - Number(b.dataset.mark === 'reject')
-                || Number(a.dataset.wordIndex) - Number(b.dataset.wordIndex);
+                || collator.compare(a.firstElementChild.textContent, b.firstElementChild.textContent)
+                || (canMark ? Number(a.dataset.wordIndex) - Number(b.dataset.wordIndex) : 0);
         }
+        // Keep the original pool index for marks, even when translations sort differently.
         const rows = pool.map((text, index) => {
             const row = document.createElement('li');
-            row.dataset.wordIndex = index;
             const word = document.createElement('span');
             word.className = 'imposter-word';
             word.textContent = text;
             row.append(word);
+            if (!canMark) return row;
+
+            row.dataset.wordIndex = index;
             const actions = [['fit', '✓', 'wordFits'], ['reject', '×', 'wordDoesNotFit']].map(([value, icon, label]) => {
                 const button = document.createElement('button');
                 button.type = 'button';
