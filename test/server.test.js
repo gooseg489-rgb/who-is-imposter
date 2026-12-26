@@ -422,8 +422,8 @@ test('only the invited player can answer a bond offer, and accepted bonds are pu
     observer.send('answerBond', { round: 1, targetId: hostId, accept: true });
     await observer.wait(m => m.type === 'error');
     observer.clear();
-    observer.send('offerBond', { round: 1, targetId: guestId });
-    await observer.wait(m => m.type === 'error');
+    guest.send('offerBond', { round: 1, targetId: hostId });
+    await guest.wait(m => m.type === 'error');
 
     guest.send('answerBond', { round: 1, targetId: hostId, accept: false });
     await host.wait(m => m.type === 'state' && m.bondOfferTo === null);
@@ -437,10 +437,43 @@ test('only the invited player can answer a bond offer, and accepted bonds are pu
         assert.equal(state.bondOfferTo, null);
     }
     host.clear();
-    host.send('offerBond', { round: 1, targetId: guestId });
+    host.send('removeBond', { round: 1, targetId: guestId });
     await host.wait(m => m.type === 'error');
     host.send('reset');
     await host.wait(m => m.phase === 'lobby');
     host.send('start');
     assert.deepEqual((await host.wait(m => m.phase === 'playing' && m.round === 2)).bonds, []);
+});
+
+test('parallel offers stay private, queue for each recipient and allow removing just one bond', async t => {
+    const { client } = await setup(t);
+    const { clients } = await roomOfThree(client);
+    const [host, guest, third] = clients;
+    host.send('start');
+    const [a, b, c] = await Promise.all(clients.map(async user =>
+        (await user.wait(m => m.phase === 'playing')).selfId
+    ));
+    host.send('offerBond', { round: 1, targetId: b });
+    host.send('offerBond', { round: 1, targetId: c });
+    await host.wait(m => m.bondOfferToIds?.length === 2);
+    third.send('offerBond', { round: 1, targetId: b });
+    await third.wait(m => m.bondOfferToIds?.includes(b));
+    const invite = await guest.wait(m => m.bondOfferFrom === a);
+    assert.deepEqual(invite.bondOfferToIds, []);
+    guest.send('answerBond', { round: 1, targetId: a, accept: true });
+    await guest.wait(m => m.bondOfferFrom === c);
+    guest.send('answerBond', { round: 1, targetId: c, accept: true });
+    third.send('answerBond', { round: 1, targetId: a, accept: true });
+    await Promise.all(clients.map(user => user.wait(m => m.bonds?.length === 3)));
+    for (const [type, targetId, round] of [['offerBond', b, 1], ['removeBond', a, 1], ['removeBond', c, 0]]) {
+        host.clear();
+        host.send(type, { targetId, round });
+        await host.wait(m => m.type === 'error');
+    }
+    clients.forEach(user => user.clear());
+    guest.send('removeBond', { round: 1, targetId: a });
+    for (const user of clients) {
+        const state = await user.wait(m => m.bonds?.length === 2);
+        assert.deepEqual(new Set(state.bonds), new Set([[c, b], [a, c]]));
+    }
 });

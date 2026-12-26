@@ -1,6 +1,7 @@
 (() => {
     const $ = id => document.getElementById(id);
     const playerList = $('roomPlayers');
+    const bondLines = $('bondLines');
     const playerScrollbar = $('playerScrollbar');
     const playerScrollThumb = playerScrollbar.firstElementChild;
     const playerMarksDialog = $('playerMarksDialog');
@@ -89,6 +90,7 @@
         guessDialog.close();
         guessReview.close();
         bondDialog.close();
+        bondLines.replaceChildren();
         renderImposterNotes();
         $('results').replaceChildren();
         setConnection(connectionMessage);
@@ -587,6 +589,7 @@
     }
 
     function answerBond(accept) {
+        $('rejectBond').disabled = $('acceptBond').disabled = true;
         send('answerBond', { targetId: state.bondOfferFrom, round: state.round, accept });
     }
 
@@ -612,30 +615,33 @@
     function cardAction(type, target, self, connected) {
         const voting = type === 'vote';
         const bonding = type === 'offerBond';
-        const pending = bonding && state.bondOfferTo === target.id;
-        const active = bonding ? pending : voting ? self.voteId === target.id : self.suspectIds.includes(target.id);
+        const pending = bonding && state.bondOfferToIds.includes(target.id);
+        const bonded = bonding && state.bonds.some(pair => pair.includes(self.id) && pair.includes(target.id));
+        const active = bonding ? bonded : voting ? self.voteId === target.id : self.suspectIds.includes(target.id);
         const button = document.createElement('button');
         button.type = 'button';
         button.className = 'round-card-action';
         button.dataset.action = type;
-        const label = t(bonding ? (pending ? 'bondPending' : 'bondPlayer') : voting ? 'votePlayer' : 'suspectPlayer', { name: target.name });
+        const bondLabel = bonded ? 'removeBond' : pending ? 'bondPending' : 'bondPlayer';
+        const label = t(bonding ? bondLabel : voting ? 'votePlayer' : 'suspectPlayer', { name: target.name });
         button.title = label;
         button.setAttribute('aria-label', label);
         button.setAttribute('aria-pressed', String(active));
         button.disabled = !connected || Boolean(state.guess) || (voting && Boolean(self.voteId));
         if (bonding) {
-            button.disabled ||= !target.online || Boolean(state.bondOfferFrom || state.bondOfferTo) ||
-                state.bonds.some(pair => pair.includes(self.id) || pair.includes(target.id));
+            button.disabled ||= pending || (!bonded && !target.online);
+            button.classList.toggle('pending', pending);
         }
         const icon = document.createElement('span');
         icon.className = 'round-action-icon';
         icon.setAttribute('aria-hidden', 'true');
         button.append(icon);
+        if (bonding) button.append(t(pending ? 'bondWaiting' : 'bond'));
         button.onclick = () => {
             if (voting) {
                 for (const vote of playerList.querySelectorAll('[data-action="vote"]')) vote.disabled = true;
             }
-            send(type, { targetId: target.id, round: state.round });
+            send(bonded ? 'removeBond' : type, { targetId: target.id, round: state.round });
         };
         return button;
     }
@@ -731,20 +737,13 @@
                 li.append(cardAction('suspect', player, self, connected), cardAction('vote', player, self, connected),
                     cardAction('offerBond', player, self, connected));
             }
-            const bondIndex = playing ? state.bonds.findIndex(pair => pair.includes(player.id)) : -1;
-            if (bondIndex >= 0) {
-                const partnerId = state.bonds[bondIndex].find(id => id !== player.id);
-                const badge = document.createElement('span');
-                badge.className = 'bond-badge';
-                badge.dataset.pair = String(bondIndex + 1);
-                badge.title = t('bondPartner', { name: playersById.get(partnerId).name });
-                badge.setAttribute('role', 'img');
-                badge.setAttribute('aria-label', badge.title);
-                const icon = document.createElement('span');
-                icon.className = 'round-action-icon';
-                icon.setAttribute('aria-hidden', 'true');
-                badge.append(icon, String(bondIndex + 1));
-                li.append(badge);
+            if (playing) {
+                const partners = state.bonds.filter(pair => pair.includes(player.id))
+                    .map(pair => playersById.get(pair.find(id => id !== player.id)).name);
+                if (partners.length) {
+                    identity.title = t('bondPartner', { name: partners.join(', ') });
+                    li.setAttribute('aria-label', `${name.textContent}. ${identity.title}`);
+                }
             }
             li.classList.toggle('my-suspicion', self.suspectIds.includes(player.id));
             li.classList.toggle('my-vote', self.voteId === player.id);
@@ -757,6 +756,7 @@
         }));
 
         if (!playing) list.scrollTop = scrollTop;
+        drawBonds();
         updatePlayerScrollbar();
         if (rowId) {
             const row = Array.from(list.children).find(el => el.dataset.playerId === rowId);
@@ -764,6 +764,62 @@
             (button || row)?.focus({ preventScroll: true });
         }
     }
+
+    function drawBonds() {
+        bondLines.replaceChildren();
+        if (!state?.bonds.length || !playerList.clientWidth) return;
+        const bounds = bondLines.getBoundingClientRect();
+        // Desktop uses the spaces above, between and below rows. On phones
+        // transpose the same geometry into the gutters beside the two columns.
+        const vertical = matchMedia('(max-width: 46rem)').matches;
+        const cards = new Map();
+        for (const card of playerList.children) {
+            const rect = card.getBoundingClientRect();
+            const x = rect.left - bounds.left, y = rect.top - bounds.top;
+            cards.set(card.dataset.playerId, vertical
+                ? { along: y + rect.height / 2, start: x, end: x + rect.width, size: rect.height }
+                : { along: x + rect.width / 2, start: y, end: y + rect.height, size: rect.width });
+        }
+        const point = (along, across) => vertical ? `${across} ${along}` : `${along} ${across}`;
+        const first = cards.values().next().value;
+        const span = vertical ? bounds.height : bounds.width;
+        for (const pair of state.bonds) {
+            const [a, b] = pair.map(id => cards.get(id));
+            const sameSide = a.start === b.start;
+            const outer = a.start === first.start ? -1 : 1;
+            const direction = sameSide ? outer : -outer;
+            const from = direction > 0 ? a.end : a.start;
+            const to = sameSide ? from : direction > 0 ? b.start : b.end;
+            const distance = (b.along - a.along) / span;
+            // Nest long arcs outside short ones instead of crossing at their shared card.
+            const offset = sameSide ? Math.sign(distance) * (.44 - Math.abs(distance) * .46) : distance * .4;
+            const start = a.along + offset * a.size;
+            const end = b.along - offset * b.size;
+            const aligned = Math.abs(start - end) < 1;
+            const bend = sameSide
+                ? direction * (vertical ? 15 : 30) * (.28 + Math.abs(distance))
+                : (to - from) * (aligned ? .33 : .65);
+            const link = document.createElementNS(bondLines.namespaceURI, 'path');
+            const curve = sameSide ? to + bend : to - bend;
+            const bow = aligned ? Math.abs(bend) * .75 : 0;
+            link.setAttribute('d', `M${point(start, from)} C${point(start + bow, from + bend)} ${point(end + bow, curve)} ${point(end, to)}`);
+            link.classList.toggle('mine', pair.includes(state.selfId));
+            bondLines.append(link);
+        }
+    }
+
+    function highlightBonds(event) {
+        const id = event.target.closest('li')?.dataset.playerId;
+        for (const [index, line] of Array.from(bondLines.children).entries()) {
+            line.classList.toggle('highlight', state.bonds[index].includes(id));
+        }
+    }
+    playerList.addEventListener('pointerover', highlightBonds);
+    playerList.addEventListener('pointerleave', highlightBonds);
+    playerList.addEventListener('focusin', highlightBonds);
+    playerList.addEventListener('focusout', () => {
+        for (const line of bondLines.children) line.classList.remove('highlight');
+    });
 
     function renderResults() {
         const dialog = $('resultsDialog');
@@ -919,7 +975,12 @@
         copyTimer = setTimeout(() => { feedback.textContent = ''; }, 3000);
     };
     playerList.addEventListener('scroll', updatePlayerScrollbar, { passive: true });
-    new ResizeObserver(updatePlayerScrollbar).observe(playerList);
+    const boardObserver = new ResizeObserver(() => {
+        updatePlayerScrollbar();
+        drawBonds();
+    });
+    boardObserver.observe(playerList);
+    boardObserver.observe(bondLines);
     playerScrollbar.addEventListener('pointerdown', event => {
         if (!event.isPrimary || event.button !== 0) return;
         const thumb = playerScrollThumb.getBoundingClientRect();
