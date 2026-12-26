@@ -485,6 +485,35 @@ input::placeholder { color: var(--muted); }
 .guess-form, .guess-decisions { display: grid; gap: .55rem; }
 .guess-form button { justify-self: end; }
 .guess-decisions { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: .8rem; }
+.majority-countdown {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: .55em;
+    width: fit-content;
+    max-width: 100%;
+    padding: .22em .28em .22em .9em;
+    border: 2px solid #b78bf5;
+    border-radius: 2rem;
+    background: #522a88;
+    color: #fff5ff;
+    font-size: clamp(.81rem, 2vw, 1rem);
+    font-weight: 900;
+    line-height: 1.2;
+    text-align: center;
+}
+.majority-countdown strong {
+    flex: none;
+    min-width: 3.25em;
+    padding: .26em .4em;
+    border-radius: 2rem;
+    background: #ffda7a;
+    color: #341950;
+    font-variant-numeric: tabular-nums;
+}
+#roundCountdown { margin: 0 auto clamp(.4rem, 1.3dvh, .8rem); }
+#guessCountdown { margin: .7rem auto 0; }
+.play-area:has(#guessReview[open]) #roundCountdown { display: none; }
 .guess-text {
     border-radius: 1rem;
     padding: .55rem .85rem;
@@ -659,6 +688,11 @@ button.secret-card[aria-pressed="true"] { background: #ffdf96; color: #2d183d; }
 .results-dialog::backdrop { background: #281747a8; }
 .results-header { display: flex; justify-content: space-between; align-items: center; gap: .45rem; margin-bottom: .65rem; }
 .close-dialog { width: 2.6rem; padding: .25rem; font-size: 1.35rem; border-color: var(--line); }
+.leave-dialog { max-width: 26rem; }
+.leave-dialog .close-dialog { flex: none; }
+.leave-dialog h2 { font-size: 1.2rem; line-height: 1.25; text-wrap: balance; }
+.leave-decisions { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; margin-top: 1.15rem; }
+.leave-decisions button { border-radius: 3rem; }
 .results-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .38rem; }
 .results-list li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: center; gap: .4rem; padding: .45rem; border: 2px solid var(--line); border-radius: .82rem; overflow-wrap: anywhere; }
 .results-list .is-imposter { border-color: var(--red); }

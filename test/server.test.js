@@ -28,15 +28,19 @@ async function setup(t, options) {
     }
     return { origin, client };
 }
-async function roomOfThree(client) {
-    const clients = [await client(), await client(), await client()];
+function roomOfThree(client) {
+    return roomOfPlayers(client, 3);
+}
+async function roomOfPlayers(client, size) {
+    const clients = [await client()];
     clients[0].send('create', { name: 'Host', avatar: '🤡' });
     const session = await clients[0].wait(m => m.type === 'session');
-    for (let i = 1; i < 3; i++) {
+    for (let i = 1; i < size; i++) {
+        clients.push(await client());
         clients[i].send('join', { code: session.code, name: `Player ${i}`, avatar: 'not an avatar' });
         await clients[i].wait(m => m.type === 'session');
     }
-    await clients[0].wait(m => m.type === 'state' && m.players.length === 3);
+    await clients[0].wait(m => m.type === 'state' && m.players.length === size);
     return { clients, code: session.code };
 }
 
@@ -292,6 +296,179 @@ test('the winner is the players for a unique top-voted impostor, and the imposto
         const reset = await host.wait(m => m.phase === 'lobby' && m.round === round);
         assert.equal(reset.winner, null);
     }
+});
+
+function ballotClock() {
+    let now = 1_700_000_000_000;
+    const timers = new Set();
+    return {
+        now: () => now,
+        setTimeout(fn, delay) {
+            const timer = { fn, at: now + delay };
+            timers.add(timer);
+            return timer;
+        },
+        clearTimeout: timer => timers.delete(timer),
+        get pending() { return timers.size; },
+        advance(ms, runTimers = true) {
+            now += ms;
+            if (!runTimers) return;
+            for (const timer of timers) {
+                if (timer.at > now) continue;
+                timers.delete(timer);
+                timer.fn();
+            }
+        }
+    };
+}
+
+async function votingMajority(client, size) {
+    const { clients } = await roomOfPlayers(client, size);
+    const [host] = clients;
+    host.send('start');
+    const states = await Promise.all(clients.map(c => c.wait(m => m.phase === 'playing')));
+    const targetId = states.at(-1).selfId;
+    const needed = Math.floor(size / 2) + 1;
+    if (size === 8) {
+        // Five ballots split 4–1 must not start a countdown.
+        clients.at(-2).send('vote', { round: 1, targetId: states[0].selfId });
+        await host.wait(m => m.players?.at(-2)?.voteId);
+    }
+    for (const c of clients.slice(0, needed)) c.send('vote', { round: 1, targetId });
+    const tally = count => host.wait(m => m.phase === 'playing' &&
+        m.players.filter(p => p.voteId === targetId).length === count);
+    assert.equal((await tally(needed - 1)).majority, null);
+    const { majority } = await tally(needed);
+    return { clients, states, majority, targetId };
+}
+
+for (const size of [4, 6, 8]) {
+    test(`a strict majority of ${size} players gets exactly ten seconds to finish voting`, async t => {
+        const clock = ballotClock();
+        const { client } = await setup(t, { majorityClock: clock });
+        const { clients, states, majority, targetId } = await votingMajority(client, size);
+        const [host] = clients;
+        const deadline = clock.now() + 10_000;
+        assert.deepEqual(majority, { deadline, serverNow: clock.now() });
+        clock.advance(9_999);
+        // A late vote must not restart the timer. In the four-player room, only request a snapshot.
+        if (size > 4) clients.at(-1).send('vote', { round: 1, targetId: states[0].selfId });
+        else host.send('language', { language: 'en' });
+        const pending = await host.wait(m => m.language === 'en' || m.players?.at(-1).voteId);
+        assert.equal(pending.phase, 'playing');
+        assert.deepEqual(pending.majority, { deadline, serverNow: deadline - 1 });
+        clock.advance(1);
+        const result = await host.wait(m => m.phase === 'revealed');
+        assert.equal(result.majority, null);
+        assert.equal(result.winner, states.at(-1).ownCard.role === 'imposter' ? 'players' : 'imposter');
+        assert.equal(result.results.find(p => p.id === targetId).votes, size / 2 + 1);
+        assert.equal(clock.pending, 0);
+    });
+}
+
+test('a late guess cannot replace an expired vote while its timeout is queued', async t => {
+    const clock = ballotClock();
+    const { client } = await setup(t, { majorityClock: clock });
+    const { clients, states } = await votingMajority(client, 6);
+    const impostor = clients[states.findIndex(s => s.ownCard.role === 'imposter')];
+    clock.advance(10_000, false);
+    impostor.send('guess', { round: 1, answer: 'Поздний ответ' });
+    const result = await impostor.wait(m => m.phase === 'revealed');
+    assert.equal(result.guess, null);
+    assert.equal(result.majority, null);
+    assert.equal(clock.pending, 0);
+});
+
+test('host migration and resume preserve locked votes and the deadline; the last vote ends it once', async t => {
+    const clock = ballotClock();
+    const { client } = await setup(t, { majorityClock: clock });
+    const { clients, states, majority, targetId } = await votingMajority(client, 4);
+    const [host, guest, , last] = clients;
+    const { code, token } = host.history.find(m => m.type === 'session');
+    clock.advance(3_000);
+    host.ws.close();
+    const migrated = await guest.wait(m => m.phase === 'playing' && m.hostId === m.selfId);
+    assert.deepEqual(migrated.majority, { deadline: majority.deadline, serverNow: clock.now() });
+    clock.advance(2_000);
+    const resumed = await client();
+    resumed.send('resume', { code, token });
+    const restored = await resumed.wait(m => m.phase === 'playing');
+    assert.deepEqual(restored.majority, { deadline: majority.deadline, serverNow: clock.now() });
+    assert.equal(restored.players[0].voteId, targetId);
+    resumed.send('vote', { round: 1, targetId: states[1].selfId });
+    assert.match((await resumed.wait(m => m.type === 'error')).message, /зафиксирован/);
+    last.send('vote', { round: 1, targetId: states[0].selfId });
+    const result = await guest.wait(m => m.phase === 'revealed');
+    assert.equal(result.majority, null);
+    assert.deepEqual(result.results.map(p => p.votes), [1, 0, 0, 3]);
+    assert.equal(clock.pending, 0);
+    clock.advance(10_000);
+    guest.send('vote', { round: 1, targetId });
+    await guest.wait(m => m.type === 'error');
+    assert.equal(guest.history.filter(m => m.phase === 'revealed').length, 1);
+});
+
+for (const [correct, finishEarly] of [[true, false], [false, false], [true, true]]) {
+    test(`guess replaces the vote timer: three ${correct ? 'yes' : 'no'} decisions, then ${finishEarly ? 'all respond' : 'timeout'}`, async t => {
+        const clock = ballotClock();
+        const { client } = await setup(t, { majorityClock: clock });
+        const { clients, states } = await votingMajority(client, 6);
+        const impostor = clients[states.findIndex(s => s.ownCard.role === 'imposter')];
+        const civilians = clients.filter(c => c !== impostor);
+        clock.advance(8_000);
+        impostor.send('guess', { round: 1, answer: 'Тест' });
+        assert.equal((await impostor.wait(m => m.guess)).majority, null);
+        assert.equal(clock.pending, 0);
+        const judge = (i, choice) => civilians[i].send('judgeGuess', { round: 1, correct: choice });
+        judge(0, correct); judge(1, correct);
+        assert.equal((await impostor.wait(m => m.guess?.reviewed === 2)).majority, null);
+        if (finishEarly) {
+            judge(2, !correct);
+            assert.equal((await impostor.wait(m => m.guess?.reviewed === 3)).majority, null);
+        }
+        const reviewed = finishEarly ? 4 : 3;
+        judge(reviewed - 1, correct);
+        const pending = await impostor.wait(m => m.guess?.reviewed === reviewed);
+        assert.deepEqual(pending.guess, { text: 'Тест', reviewed, total: 5, decided: false });
+        assert.deepEqual(pending.majority, { deadline: clock.now() + 10_000, serverNow: clock.now() });
+        clock.advance(9_999);
+        impostor.send('language', { language: 'en' });
+        const active = await impostor.wait(m => m.language === 'en');
+        assert.equal(active.phase, 'playing');
+        assert.equal(active.majority.deadline, pending.majority.deadline);
+        if (finishEarly) judge(4, !correct);
+        else clock.advance(1);
+        const result = await impostor.wait(m => m.phase === 'revealed');
+        assert.equal(result.winner, correct ? 'imposter' : 'players');
+        assert.equal(result.guess.reviewed, finishEarly ? 5 : 3);
+        assert.equal(result.majority, null);
+        assert.equal(clock.pending, 0);
+    });
+}
+
+test('reset and departure cancel the countdown only in the affected room', async t => {
+    const clock = ballotClock();
+    const { client } = await setup(t, { majorityClock: clock });
+    const { clients: [host] } = await votingMajority(client, 4);
+    clock.advance(1_000);
+    const { clients: [other, guest], majority } = await votingMajority(client, 6);
+    assert.equal(clock.pending, 2);
+    host.send('reset');
+    assert.equal((await host.wait(m => m.phase === 'lobby' && m.round === 1)).majority, null);
+    assert.equal(clock.pending, 1);
+    host.send('start');
+    await host.wait(m => m.phase === 'playing' && m.round === 2);
+    clock.advance(9_000);
+    host.send('language', { language: 'en' });
+    const next = await host.wait(m => m.language === 'en');
+    assert.equal(next.phase, 'playing');
+    assert.equal(next.majority, null);
+    other.send('language', { language: 'en' });
+    assert.equal((await other.wait(m => m.language === 'en')).majority.deadline, majority.deadline);
+    guest.send('leave');
+    const cancelled = await other.wait(m => m.phase === 'lobby' && m.round === 1);
+    assert.equal(cancelled.majority, null);
+    assert.equal(clock.pending, 0);
 });
 
 test('the second avatar sheet extends the original selection and survives reconnects', async t => {

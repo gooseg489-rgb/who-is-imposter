@@ -80,6 +80,10 @@
                     <p id="roundTheme" class="round-theme"></p>
                     <aside id="ownCard" class="private-word" aria-live="polite"></aside>
                 </div>
+                <p id="roundCountdown" class="majority-countdown" role="timer" hidden>
+                    <span data-i18n="majorityLabel">Решение большинства через</span>
+                    <strong></strong>
+                </p>
 
                 <section id="onlinePanel" class="surface hidden" aria-label="Игра по сети" data-i18n-label="onlineRegion">
                     <p id="connectionStatus" class="connection" role="status">Подключение…</p>
@@ -178,12 +182,24 @@
                         <div class="room-actions">
                             <button id="showResults" class="secondary hidden" type="button" data-i18n="resultsHeading">Итоги раунда</button>
                             <button id="resetRound" class="secondary hidden" type="button" data-i18n="backToLobby">Вернуть всех в лобби</button>
-                            <button id="leaveRoom" class="quiet" type="button" data-i18n="leaveRoom">Выйти из комнаты</button>
+                            <button id="leaveRoom" class="quiet" type="button" aria-haspopup="dialog" data-i18n="leaveRoom">Выйти из комнаты</button>
                             <button id="nextRound" class="primary hidden" type="button" data-i18n="nextRound">Следующий раунд</button>
                             <button id="openGuess" class="primary hidden" type="button" aria-haspopup="dialog" data-i18n="guessWord">Угадать слово</button>
                             <button id="showRoundWords" class="word-drawer-toggle" type="button" aria-haspopup="dialog" aria-controls="imposterNotes" aria-label="Слова темы" data-i18n-label="imposterWords" hidden></button>
                             <button id="openGuessReview" class="secondary hidden" type="button" aria-haspopup="dialog" data-i18n="imposterGuess">Ответ импостера</button>
                         </div>
+                        <dialog id="leaveDialog" class="results-dialog leave-dialog" aria-labelledby="leaveHeading">
+                            <form method="dialog">
+                                <header class="results-header">
+                                    <h2 id="leaveHeading" data-i18n="leaveQuestion">Вы уверены, что хотите выйти из комнаты?</h2>
+                                    <button class="close-dialog" type="submit" data-i18n-label="close" aria-label="Закрыть">×</button>
+                                </header>
+                                <div class="leave-decisions">
+                                    <button class="primary" type="submit" data-i18n="leaveNo" autofocus>Нет</button>
+                                    <button id="confirmLeave" class="secondary" type="button" data-i18n="leaveYes">Да</button>
+                                </div>
+                            </form>
+                        </dialog>
                         <dialog id="imposterNotes" class="imposter-notes" aria-labelledby="imposterNotesHeading">
                             <div class="imposter-notes-drawer">
                             <header class="results-header">
@@ -230,6 +246,10 @@
                             <p id="guessText" class="guess-text"></p>
                             <p id="guessWordReference" class="guess-reference hidden"></p>
                             <p id="guessProgress" class="hint" role="status"></p>
+                            <p id="guessCountdown" class="majority-countdown" role="timer" hidden>
+                                <span data-i18n="majorityLabel">Решение большинства через</span>
+                                <strong></strong>
+                            </p>
                             <div id="guessDecisions" class="guess-decisions hidden">
                                 <button id="rejectGuess" class="secondary" type="button" data-i18n="rejectGuess">Не засчитать</button>
                                 <button id="acceptGuess" class="primary" type="button" data-i18n="acceptGuess">Засчитать</button>
@@ -279,6 +299,7 @@
             <li data-i18n="ruleThree">Отмечай подозреваемых. Голос можно отдать один раз.</li>
             <li data-i18n="ruleWin">Игроки побеждают, если импостер один набрал больше всех голосов. Иначе побеждает импостер.</li>
             <li data-i18n="ruleGuess">В сетевом раунде импостер может один раз угадать слово. Если большинство мирных засчитает ответ, выигрывает импостер. Иначе выигрывают мирные.</li>
+            <li data-i18n="ruleMajority">В сети, когда больше половины игроков выбрали одного человека или больше половины мирных одинаково оценили ответ, у остальных есть ещё 10 секунд. Если проголосовали все, итог появится сразу.</li>
         </ol>
     </dialog>
     <script src="data.js"></script>
